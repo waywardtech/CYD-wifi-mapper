@@ -15,10 +15,10 @@
 #include "web_assets.h"
 #include "wm_app.h"
 
-#define FW_VERSION "0.1.0"
+#define FW_VERSION "0.1.1"
 
 // ---- CYD pin map (the display pins are set in platformio.ini) ----
-static const int PIN_T_CLK = 25, PIN_T_CS = 33, PIN_T_DIN = 32, PIN_T_DOUT = 39;  // XPT2046 touch
+static const int PIN_T_CLK = 25, PIN_T_CS = 33, PIN_T_DIN = 32, PIN_T_DOUT = 39, PIN_T_IRQ = 36;  // XPT2046 touch
 static const int PIN_SD_CS = 5;                                                   // SD on VSPI 18/19/23
 static const char* AP_SSID = "CYD-WiFiMap";
 static const char* AP_PASS = "mapmywifi";
@@ -34,40 +34,66 @@ static int bandH = 60;
 // ============================================================ touch (bit-banged XPT2046)
 // The touch controller sits on its own pins. Bit-banging it leaves both hardware SPI
 // buses free for the display (HSPI) and the SD card (VSPI).
+// Timing matters: the XPT2046 clocks at 2.5 MHz at most and samples during the last clocks
+// of the command byte. Toggling pins flat out on a 240 MHz ESP32 is faster than that, and
+// the pressure (Z) readings then never charge up, so presses go unseen. Hence the delays.
+// Seen on real hardware: v0.1 without them showed the calibration cross but no touch at all.
+static const int T_HALF_US = 2;   // half clock period -> ~250 kHz
+
 static uint16_t tRead(uint8_t cmd) {
   for (int i = 7; i >= 0; i--) {
     digitalWrite(PIN_T_DIN, (cmd >> i) & 1);
+    delayMicroseconds(T_HALF_US);
     digitalWrite(PIN_T_CLK, HIGH);
+    delayMicroseconds(T_HALF_US);
     digitalWrite(PIN_T_CLK, LOW);
   }
+  digitalWrite(PIN_T_DIN, LOW);
+  delayMicroseconds(T_HALF_US);
   uint16_t v = 0;
-  for (int i = 0; i < 16; i++) {
+  for (int i = 0; i < 16; i++) {   // busy bit, 12 data bits, 3 zeros; data changes on the falling edge
     digitalWrite(PIN_T_CLK, HIGH);
+    delayMicroseconds(T_HALF_US);
     v = (uint16_t)((v << 1) | digitalRead(PIN_T_DOUT));
     digitalWrite(PIN_T_CLK, LOW);
+    delayMicroseconds(T_HALF_US);
   }
   return (v >> 3) & 0x0FFF;
 }
 
 static uint16_t mid3(uint16_t a, uint16_t b, uint16_t c) { return max(min(a, b), min(max(a, b), c)); }
 
+struct TouchDiag { int z, x, y; bool irq; } tdiag;   // last raw reading, shown during calibration
+
+// Commands end in 00: the chip powers down between conversions with its pen interrupt on,
+// so PIN_T_IRQ goes LOW while the panel is pressed. A press counts if either the interrupt
+// line or the measured pressure says so (some clones leave IRQ unconnected).
+static const int Z_PRESS = 300;
+static int tPressure() { return (int)tRead(0xB0) + 4095 - (int)tRead(0xC0); }
+
 // Raw read. Returns false when the panel is not pressed.
 static bool touchRaw(uint16_t& u, uint16_t& v) {
+  bool irq = digitalRead(PIN_T_IRQ) == LOW;
   digitalWrite(PIN_T_CS, LOW);
-  int z = (int)tRead(0xB1) + 4095 - (int)tRead(0xC1);
-  bool hit = z > 500;
+  int z = tPressure();
+  bool hit = irq || z > Z_PRESS;
+  uint16_t a[3] = {0, 0, 0}, b[3] = {0, 0, 0};
   if (hit) {
-    uint16_t a[3], b[3];
     for (int i = 0; i < 3; i++) {
-      a[i] = tRead(0x91);
-      b[i] = tRead(0xD1);
+      a[i] = tRead(0xD0);
+      b[i] = tRead(0x90);
     }
     u = mid3(a[0], a[1], a[2]);
     v = mid3(b[0], b[1], b[2]);
-    hit = ((int)tRead(0xB1) + 4095 - (int)tRead(0xC1)) > 500;  // still pressed after sampling?
+    int z2 = tPressure();                    // still pressed after sampling?
+    hit = z2 > Z_PRESS || (irq && z2 > 60);  // IRQ alone is not trusted once the finger lifts
+    z = max(z, z2);
+    // a released panel reads x and y near 0 or 4095: reject those even if pressure looked high
+    if (u < 60 || u > 4040 || v < 60 || v > 4040) hit = false;
   }
-  tRead(0x90);  // power down between reads
+  tRead(0x90);  // leaves the chip powered down with the pen interrupt enabled
   digitalWrite(PIN_T_CS, HIGH);
+  tdiag = {z, hit ? (int)u : 0, hit ? (int)v : 0, irq};
   return hit;
 }
 
@@ -92,16 +118,26 @@ static void calLoad() {
 static bool calPoint(int x, int y, uint16_t& u, uint16_t& v) {
   tft.fillScreen(TFT_BLACK);
   tft.setTextColor(TFT_CYAN);
-  tft.drawString("Touch calibration: tap the cross", 40, 110, 2);
+  tft.drawString("Touch calibration: press and hold the cross", 20, 104, 2);
+  tft.setTextColor(TFT_DARKGREY);
+  tft.drawString("Skips itself after 30 s if touch does not respond.", 20, 124, 1);
   tft.drawLine(x - 10, y, x + 10, y, TFT_WHITE);
   tft.drawLine(x, y - 10, x, y + 10, TFT_WHITE);
-  uint32_t t0 = millis();
-  while (touchRaw(u, v)) delay(20);  // wait for release
+  uint32_t t0 = millis(), shown = 0;
+  while (touchRaw(u, v) && millis() - t0 < 5000) delay(20);  // wait for release
   delay(150);
   uint32_t su = 0, sv = 0;
   int n = 0;
   while (n < 12) {
     if (millis() - t0 > 30000) return false;
+    if (millis() - shown > 200) {  // live raw readings, so a touch fault can be read off the screen
+      shown = millis();
+      char buf[64];
+      snprintf(buf, sizeof(buf), "raw  z %4d  x %4d  y %4d  irq %s   ", tdiag.z, tdiag.x, tdiag.y, tdiag.irq ? "LOW " : "high");
+      tft.setTextColor(TFT_YELLOW, TFT_BLACK);
+      tft.drawString(buf, 20, 150, 2);
+      Serial.println(buf);
+    }
     uint16_t a, b;
     if (touchRaw(a, b)) {
       su += a;
@@ -437,6 +473,7 @@ void setup() {
   pinMode(PIN_T_CS, OUTPUT);
   pinMode(PIN_T_DIN, OUTPUT);
   pinMode(PIN_T_DOUT, INPUT);
+  pinMode(PIN_T_IRQ, INPUT);
   digitalWrite(PIN_T_CS, HIGH);
   digitalWrite(PIN_T_CLK, LOW);
 

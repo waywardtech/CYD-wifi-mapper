@@ -65,9 +65,16 @@ and `tools/build_artifact.py` need g++/bash: use WSL, or rely on CI, which runs 
 `local/` is gitignored: keep private material there (real floor plans, your scan sets, the
 flash kit). Never commit a real floor plan; it carries an address and the appraiser's copyright.
 
+## Hardware findings
+
+- v0.1.0 on a real CYD (ESP32-D0WD-V3): display, splash and calibration cross OK; touch dead.
+  Cause assumed to be bit-bang clock too fast for the XPT2046 (pressure never registered).
+  v0.1.1 adds 2 us half-periods, uses the pen IRQ (GPIO 36) as well as pressure, and shows
+  raw z/x/y/irq live on the calibration screen. Ask for those numbers if touch still fails.
+
 ## Not yet verified on hardware
 
-The bit-banged XPT2046 read (`tRead`, shift of 3), default touch ranges, 3-tap calibration,
+The touch fix above, default touch ranges, 3-tap calibration,
 SD on VSPI alongside the display on HSPI, scan duration, and free heap with the hotspot up.
 Treat reports from a real device as ground truth over anything in the simulator.
 
