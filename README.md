@@ -92,7 +92,7 @@ Survey tools that answer those questions exist, but they're laptop software buil
 
 ## 📐 Floor plans, traced for you
 
-The plans that come with a house sale are black-and-white line drawings full of clutter: door swings, room names, dimensions, stairs, a compass, a scale bar. The setup page finds the walls among all that and traces them: the outside of the building as one closed shape, and the interior walls as lines. You check it, set the scale by tapping two points a known distance apart, and save.
+The plans that come with a house sale are black-and-white line drawings, often a PDF from the appraisal, full of clutter: door swings, room names, dimensions, stairs, a compass, a scale bar. The setup page finds the walls among all that and traces them: the outside of the building as one closed shape, and the interior walls as lines. You check it, set the scale by tapping two points a known distance apart, and save.
 
 <table>
 <tr>
@@ -119,7 +119,7 @@ The plans that come with a house sale are black-and-white line drawings full of 
 </tr>
 </table>
 
-Tracing finds straight horizontal and vertical walls. Angled or curved walls are added by hand with *Walls*, strays are removed with *Erase*, and a plain rectangle is one tap away for a single room. It can't read the printed dimensions, so the scale is always yours to set. So far it has been tested on generated plans ([`test/web/make_plans.py`](test/web/make_plans.py)), not yet on a collection of real survey plans.
+PDFs work directly: the setup page renders the page you pick (this needs an internet connection the first time, so on the CYD's hotspot use a screenshot instead). Appraisal-software sketches, with thin walls, wide doors and garage doors, are recognised too, and floors named the American way ("First Floor" over a basement) land on the right level. Tracing finds straight horizontal and vertical walls. Angled or curved walls are added by hand with *Walls*, strays are removed with *Erase*, and a plain rectangle is one tap away for a single room. It can't read the printed dimensions, so the scale is always yours to set. So far it has been tested on generated plans ([`test/web/make_plans.py`](test/web/make_plans.py)), not yet on a collection of real survey plans.
 
 <details>
 <summary><b>The setup page</b></summary>

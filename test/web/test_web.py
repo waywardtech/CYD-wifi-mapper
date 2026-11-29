@@ -52,7 +52,9 @@ def main():
             # pure helpers
             ev = pg.evaluate
             assert ev("WM.inferLevel('Basement')") == -1 and ev("WM.inferLevel('Ground floor')") == 0
-            assert ev("WM.inferLevel('First floor')") == 1 and ev("WM.inferLevel('Level 3')") == 3
+            assert ev("WM.inferLevel('First floor', ['Ground floor'])") == 1 and ev("WM.inferLevel('Level 3')") == 3
+            assert ev("WM.inferLevel('First Floor', ['Walk-out Basement'])") == 0       # US convention
+            assert ev("WM.inferLevel('Second floor', [])") == 1 and ev("WM.inferLevel('Walk-out Basement')") == -1
             assert abs(ev("WM.parseLength('13ft 6in')") - 4.1148) < 1e-6 and ev("WM.parseLength('420cm')") == 4.2
             assert ev("WM.parseLength('4.2')") == 4.2 and ev("WM.parseLength('banana')") is None
             assert ev("WM.slugify('  Whole House! (v2) ')") == "whole-house-v2"

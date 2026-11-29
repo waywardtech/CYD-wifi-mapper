@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Draw synthetic estate-agent style floor plan sheets for testing automatic tracing.
 
-    python test/web/make_plans.py out_dir     -> sheet_solid.png, sheet_double.png, sketch_single.png
+    python test/web/make_plans.py out_dir     -> sheet_solid.png, sheet_double.png, sketch_single.png,
+                                                sheet_thin.png, appraisal.pdf
 
 Each sheet shows two floors side by side with the clutter real plans have: door swings, windows,
 room labels with dimensions, stairs, fixtures, a compass, a scale bar and a border.
@@ -44,6 +45,9 @@ def expected_walls(walls):
 
 
 def draw_sheet(style):
+    # "thin" = appraisal-software style (e.g. Apex): thin solid walls, doors over 10 wall-widths
+    # wide, and a garage door drawn as a thin double line across a wide opening.
+    EXT, INT = (4, 4) if style == "thin" else (globals()["EXT"], globals()["INT"])
     im = Image.new("L", (W, H), 255)
     d = ImageDraw.Draw(im)
 
@@ -126,7 +130,8 @@ def draw_sheet(style):
         4: [(180, 180 + DOOR, "door")],
     }, "GROUND FLOOR  Approx. 96.0 sq m")
     door(180 + DOOR, 750 - EXT, True, -1)
-    floor(FIRST, FIRST_WALLS, {0: [(1000, 1120, "window"), (1300, 1420, "window")], 2: [(1000, 1150, "window")]},
+    first_top = [(1000, 1220, "window"), (1300, 1420, "window")] if style == "thin" else [(1000, 1120, "window"), (1300, 1420, "window")]
+    floor(FIRST, FIRST_WALLS, {0: first_top, 2: [(1000, 1150, "window")]},
           "FIRST FLOOR  Approx. 55.7 sq m")
 
     # clutter: labels with dimensions, stairs, fixtures, compass, scale bar, border, heading
@@ -158,6 +163,12 @@ def main():
     draw_sheet("solid").save(os.path.join(out, "sheet_solid.png"))
     draw_sheet("double").save(os.path.join(out, "sheet_double.png"))
     draw_sheet("single").save(os.path.join(out, "sketch_single.png"))
+    # appraisal style, delivered as a 2-page PDF (plans on page 1, an area table stand-in on page 2)
+    thin = draw_sheet("thin").convert("RGB")
+    thin.save(os.path.join(out, "sheet_thin.png"))
+    p2 = Image.new("RGB", (W, H), "white")
+    ImageDraw.Draw(p2).text((100, 100), "AREA CALCULATIONS SUMMARY", fill="black", font=font(30))
+    thin.save(os.path.join(out, "appraisal.pdf"), save_all=True, append_images=[p2], resolution=150)
     # a low-quality phone-photo-ish variant: smaller, blurred, JPEG
     from PIL import ImageFilter
     draw_sheet("solid").resize((900, 562), Image.LANCZOS).filter(ImageFilter.GaussianBlur(0.6)).save(os.path.join(out, "sheet_solid_small.jpg"), quality=55)

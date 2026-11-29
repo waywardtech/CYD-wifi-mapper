@@ -7,8 +7,10 @@ Generates synthetic plan sheets (make_plans.py) in three drawing styles plus a s
 loads each into the editor, lets it trace, and compares the saved geometry with the known truth.
 Screenshots of every result land in sim/out/autotrace_*.png - look at them after changing the tracer.
 """
+import glob
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -22,6 +24,22 @@ import make_plans as mp  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PORT = 8042
 PX_PER_M = 50.0
+PDFJS_VERSION = "3.11.174"   # must match PDFJS in web/index.html
+
+
+def pdfjs_dir():
+    """A local copy of pdf.js, so the test does not depend on reaching cdnjs. None if unavailable."""
+    d = os.environ.get("PDFJS_DIR")
+    if d and os.path.exists(os.path.join(d, "pdf.min.js")):
+        return d
+    cache = os.path.join(tempfile.gettempdir(), "wm_pdfjs_" + PDFJS_VERSION)
+    if not os.path.exists(os.path.join(cache, "package", "build", "pdf.min.js")):
+        if not shutil.which("npm"):
+            return None
+        os.makedirs(cache, exist_ok=True)
+        subprocess.run(["npm", "pack", "pdfjs-dist@" + PDFJS_VERSION], cwd=cache, check=True, capture_output=True)
+        subprocess.run(["tar", "xzf", glob.glob(os.path.join(cache, "*.tgz"))[0]], cwd=cache, check=True)
+    return os.path.join(cache, "package", "build")
 
 
 def metres(poly, origin):
@@ -65,13 +83,17 @@ def main():
             pg = b.new_page(viewport={"width": 1100, "height": 900})
             errors = []
             pg.on("pageerror", lambda e: errors.append(str(e)))
+            pdfjs = pdfjs_dir()
+            if pdfjs:
+                pg.route("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/%s/*" % PDFJS_VERSION,
+                         lambda r: r.fulfill(path=os.path.join(pdfjs, r.request.url.rsplit("/", 1)[1])))
             pg.on("dialog", lambda d: errors.append("native dialog used: " + d.message) or d.dismiss())
 
             def answer(text):  # the app's own in-page dialog
                 pg.fill("#dlg input", text)
                 pg.click("#dlg .ok")
 
-            def floor(project, name, sheet, size, pick, scale_pts, shot):
+            def floor(project, name, sheet, size, pick, scale_pts, shot, pdf_page=None):
                 """Add one floor from a sheet image; returns the saved floor dict."""
                 pg.goto("http://127.0.0.1:%d/" % PORT)
                 pg.wait_for_selector("text=Scan sets")
@@ -85,6 +107,9 @@ def main():
                 pg.click("text=Add floor")
                 pg.wait_for_selector("canvas")
                 pg.set_input_files("input[type=file]", os.path.join(plans, sheet))
+                if pdf_page:
+                    pg.wait_for_selector("text=Which one shows the floor plans")
+                    answer(pdf_page)
 
                 def tap(ix, iy):
                     box = pg.locator("canvas").bounding_box()
@@ -144,9 +169,23 @@ def main():
             check_outline(g["outline"], g_out, 0.1, "single-line ground")
             assert len(g["walls"]) >= 5, g["walls"]
 
+            # 5. appraisal-software style (thin walls, doors > 10 wall-widths, a garage-width opening
+            #    drawn with thin lines) delivered as a 2-page PDF, like the sketches that come with a sale
+            done = "solid (2 floors), double-line, small JPEG, single-line sketch"
+            if pdfjs:
+                k = 1.5   # the PDF page is 768 x 480 pt; the editor renders it 2400 px wide
+                g = floor("Appraisal", "Ground floor", "appraisal.pdf", (2400, 1500), (300 * k, 300 * k), [(100 * k, 150 * k), (700 * k, 150 * k)], "pdf_thin_ground", pdf_page="1")
+                check_outline(g["outline"], g_out, 0.1, "appraisal pdf ground")
+                check_walls(g["walls"], mp.expected_walls(mp.GROUND_WALLS), mp.GROUND_AT, 0.1, 0.35, "appraisal pdf ground", extra=3)
+                f1 = floor("Appraisal", "First floor", "appraisal.pdf", (2400, 1500), (1000 * k, 300 * k), None, "pdf_thin_first", pdf_page="1")
+                check_outline(f1["outline"], f_out, 0.1, "appraisal pdf first")
+                done += ", appraisal-style PDF"
+            else:
+                print("SKIPPED appraisal PDF case: no pdf.js (set PDFJS_DIR or install npm)")
+
             assert not errors, errors
             b.close()
-        print("auto-trace OK: solid (2 floors), double-line, small JPEG, single-line sketch")
+        print("auto-trace OK: " + done)
     finally:
         srv.terminate()
 

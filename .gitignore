@@ -1,5 +1,6 @@
 .pio/
-.vscode/
+.vscode/*
+!.vscode/extensions.json
 __pycache__/
 *.pyc
 # generated at build time from web/index.html by tools/embed_web.py
@@ -10,3 +11,5 @@ dist/
 sim/out/
 mock_sd/
 .DS_Store
+# private: real floor plans, your scan sets, flash kit (see CLAUDE.md)
+local/

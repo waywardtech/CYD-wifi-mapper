@@ -41,16 +41,29 @@ first for what it does; `docs/DATA_FORMAT.md` for the files it writes.
 
 ## Automatic plan tracing (`detectPlan` in `web/index.html`)
 
-Runs in the browser on a greyscale copy scaled to ~1800 px. Walls = thick strokes (stroke width
-from run lengths); text-sized blobs dropped; openings sealed by bridging collinear wall runs
-(short gaps = doors, any gap that thin/faint ink spans = windows); outside flooded from the sheet
-edge; each remaining region is a plan. Outline = traced boundary, simplified and squared up.
-Interior walls = long horizontal/vertical strips of wall pixels, minus those hugging the outline.
-Fallbacks in order: solid walls, double-line walls (strip between long parallel lines is filled),
-single-line sketch. Known gaps: angled walls, garage doors drawn dashed, plans whose exterior
+Runs in the browser on a greyscale copy scaled to ~1800 px. PDFs are rendered to an image first
+with pdf.js, loaded from cdnjs on demand (too big for the firmware; offline it asks for a
+screenshot instead). Walls = thick strokes (stroke width from run lengths); text-sized blobs
+dropped; openings sealed by bridging collinear wall runs (short gaps = doors, any gap that
+thin/faint ink spans = windows); outside flooded from the sheet edge; each remaining region is a
+plan. Outline = traced boundary, simplified and squared up. Interior walls = long
+horizontal/vertical strips of wall pixels, minus those hugging the outline.
+Passes in order: solid walls (strict door limit, 10 wall-widths); solid walls with door limits
+scaled to the page, used when strict sealing finds >15 % less floor (appraisal sketches like
+Apex: 4 px walls, 45 px doors, garage doors) and only if >= 30 % of ink is 4 px+ strokes;
+double-line walls (strip between long parallel lines is filled); single-line sketch.
+Floor levels: `inferLevel(name, otherNames)`. "First floor" is ground level (US) unless the scan
+set has a "ground" floor (British). Known gaps: angled walls, garage doors drawn dashed, plans whose exterior
 openings have no line across them wider than 10 wall-thicknesses, and anything hand-drawn or
 photographed at an angle. When a real plan fails, add it (or a redrawn equivalent) to
 `make_plans.py` as a new case before changing thresholds.
+
+## Working on Windows
+
+`pio run -e cyd -t upload` and the browser tests work natively. `sim/run.sh`, `pio test -e native`
+and `tools/build_artifact.py` need g++/bash: use WSL, or rely on CI, which runs everything.
+`local/` is gitignored: keep private material there (real floor plans, your scan sets, the
+flash kit). Never commit a real floor plan; it carries an address and the appraiser's copyright.
 
 ## Not yet verified on hardware
 

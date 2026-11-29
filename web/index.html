@@ -56,14 +56,19 @@ function slugify(name) {
   return (name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) || 'scan-set';
 }
 
-// Floor name -> level. British convention: "first floor" is the one above ground. Editable afterwards.
-function inferLevel(name) {
+// Floor name -> level (-1 basement, 0 ground, 1 above ...). Editable afterwards.
+// "First floor" means ground level in North America and the floor above it in Britain. Plans
+// that name a ground floor use the British meaning; otherwise the American one, which is what
+// appraisal sketches ("First Floor" over a "Walk-out Basement") use. `others` = the scan set's
+// other floor names.
+function inferLevel(name, others) {
   const n = (name || '').toLowerCase();
+  const british = (others || []).some(o => /ground/.test((o || '').toLowerCase())) || /ground/.test(n);
   if (/sub.?basement/.test(n)) return -2;
   if (/basement|cellar|lower ground|lower level|downstairs/.test(n)) return -1;
   if (/ground|main|garden|street/.test(n)) return 0;
   const ord = [['first', 1], ['1st', 1], ['second', 2], ['2nd', 2], ['third', 3], ['3rd', 3], ['fourth', 4], ['4th', 4]];
-  for (const [k, v] of ord) if (n.includes(k)) return v;
+  for (const [k, v] of ord) if (n.includes(k)) return british ? v : v - 1;
   if (/upstairs|upper/.test(n)) return 1;
   if (/attic|loft/.test(n)) return 3;
   const m = n.match(/-?\d+/);
@@ -205,8 +210,13 @@ function labelMask(mask, w, h) {
 
 // Close gaps between wall runs that line up along a row/column: door openings (short gaps next to a
 // wall running that way) and windows (any gap that thin ink spans). Only used to seal the outline.
-function bridgeGaps(W, ink, M, w, h, t, horiz) {
-  const U = horiz ? w : h, V = horiz ? h : w, g = 10 * t, long = 3 * t, at = (u, v) => horiz ? v * w + u : u * w + v;
+function bridgeGaps(W, ink, M, w, h, t, horiz, relaxed) {
+  // Strict: openings up to 10 wall-thicknesses (doors), 40 if thin ink spans them (windows).
+  // Relaxed: door width is not tied to wall thickness. Appraisal sketches draw 4 px walls with
+  // 45 px doors and 200 px garage doors, so the limits also scale with the drawing (the page is
+  // resized to ~1800 px before tracing). Only used when strict sealing visibly leaks.
+  const S = Math.max(w, h), g = relaxed ? Math.max(10 * t, 0.03 * S) : 10 * t, spanned = relaxed ? Math.max(40 * t, 0.15 * S) : 40 * t;
+  const U = horiz ? w : h, V = horiz ? h : w, long = 3 * t, at = (u, v) => horiz ? v * w + u : u * w + v;
   for (let v = 0; v < V; v++) {
     let ps = -1, pe = -1;
     for (let u = 0; u < U;) {
@@ -215,7 +225,7 @@ function bridgeGaps(W, ink, M, w, h, t, horiz) {
       if (pe >= 0) {
         const gap = u - pe;
         let fill = gap <= g && (pe - ps >= long || e - u >= long);
-        if (!fill && gap <= 40 * t) { let c = 0; for (let k = pe; k < u; k++) c += ink[at(k, v)]; fill = c >= 0.9 * gap; }
+        if (!fill && gap <= spanned) { let c = 0; for (let k = pe; k < u; k++) c += ink[at(k, v)]; fill = c >= 0.9 * gap; }
         if (fill) for (let k = pe; k < u; k++) M[at(k, v)] = 1;
       }
       ps = u; pe = e; u = e;
@@ -313,7 +323,7 @@ function wallLines(W, lab, w, h, id, t, horiz) {
     Math.min(lo(m) + len(m), lo(k) + len(k)) - Math.max(lo(m), lo(k)) >= 0.8 * len(k)));
 }
 
-function plansFromWalls(ink, W, w, h, t) {
+function plansFromWalls(ink, W, w, h, t, relaxed) {
   // drop text-sized blobs and any hollow frame drawn round the whole sheet
   const wl = labelMask(W, w, h), drop = new Uint8Array(wl.comps.length + 1), edge = new Uint32Array(wl.comps.length + 1), m = 3 * t + 2;
   for (let i = 0; i < w * h; i++) { const c = wl.lab[i]; if (!c) continue; const k = wl.comps[c - 1], x = i % w, y = (i - x) / w; if (x - k.x0 < m || k.x1 - x < m || y - k.y0 < m || k.y1 - y < m) edge[c]++; }
@@ -326,7 +336,7 @@ function plansFromWalls(ink, W, w, h, t) {
 
   // seal openings, flood the outside from the sheet edge; whatever is not outside is a building
   const M = Uint8Array.from(W);
-  bridgeGaps(W, ink, M, w, h, t, true); bridgeGaps(W, ink, M, w, h, t, false);
+  bridgeGaps(W, ink, M, w, h, t, true, relaxed); bridgeGaps(W, ink, M, w, h, t, false, relaxed);
   const out = new Uint8Array(w * h), q = new Int32Array(w * h); let head = 0, tail = 0;
   const seed = i => { if (!M[i] && !out[i]) { out[i] = 1; q[tail++] = i; } };
   for (let x = 0; x < w; x++) { seed(x); seed((h - 1) * w + x); }
@@ -364,18 +374,29 @@ function detectPlan(gray, w, h) {
 
   // thick strokes of `src`, with thickness taken from the thinner end of what is thick (interior walls)
   const thick = src => {
-    const { hr, vr } = runLens(src, w, h), hist = new Uint32Array(256); let cnt = 0;
-    for (let i = 0; i < n; i++) if (src[i]) { const s = Math.min(hr[i], vr[i], 255); if (s >= 3) { hist[s]++; cnt++; } }
+    const { hr, vr } = runLens(src, w, h), hist = new Uint32Array(256); let cnt = 0, wide = 0;
+    for (let i = 0; i < n; i++) if (src[i]) { const s = Math.min(hr[i], vr[i], 255); if (s >= 3) { hist[s]++; cnt++; if (s >= 4) wide++; } }
     if (!cnt) return null;
     let acc = 0, t = 3; for (let s = 3; s < 256; s++) { acc += hist[s]; if (acc >= 0.2 * cnt) { t = s; break; } }
     const tmin = Math.max(3, Math.round(0.6 * t)), W = new Uint8Array(n);
     for (let i = 0; i < n; i++) if (src[i] && Math.min(hr[i], vr[i]) >= tmin) W[i] = 1;
-    return { W, t, frac: cnt / Math.max(1, dark) };
+    return { W, t, frac: cnt / Math.max(1, dark), wide: wide / Math.max(1, dark) };
   };
 
-  // 1. walls drawn solid
-  let a = thick(ink);
-  if (a && a.frac >= 0.2) { const p = plansFromWalls(seal, a.W, w, h, a.t); if (good(p)) return { mode: 'solid', t: a.t, plans: p }; }
+  const area = p => p.reduce((s, c) => s + c.area, 0);
+  // 1. walls drawn solid. If sealing door-sized gaps only up to 10 wall-thicknesses finds much less
+  //    floor than sealing wider ones, the outside leaked in through doors: keep the wider result.
+  let a = thick(ink), relaxedSolid = null;
+  if (a && a.frac >= 0.2) {
+    const strict = plansFromWalls(seal, Uint8Array.from(a.W), w, h, a.t, false);
+    // Wide doors are only believable where walls are drawn clearly thicker than the other lines
+    // (>= 30 % of ink in 4 px+ strokes; plain line drawings measure under 20 %).
+    relaxedSolid = a.wide >= 0.3 ? plansFromWalls(seal, a.W, w, h, a.t, true) : [];
+    if (good(strict)) {
+      if (area(relaxedSolid) > 1.15 * area(strict)) return { mode: 'solid-wide-doors', t: a.t, plans: relaxedSolid };
+      return { mode: 'solid', t: a.t, plans: strict };
+    }
+  }
 
   // 2. walls drawn as two thin parallel lines: fill the strip between them, then treat as solid
   {
@@ -393,16 +414,19 @@ function detectPlan(gray, w, h) {
       scan(w, h, atH, (a0, b0, v) => { const g = b0 - a0 - 1; if (g <= hi && vr[atH(a0, v)] >= need(g) && vr[atH(b0, v)] >= need(g)) for (let k = a0 + 1; k < b0; k++) filled[atH(k, v)] = 1; });
       scan(h, w, atV, (a0, b0, v) => { const g = b0 - a0 - 1; if (g <= hi && hr[atV(a0, v)] >= need(g) && hr[atV(b0, v)] >= need(g)) for (let k = a0 + 1; k < b0; k++) filled[atV(k, v)] = 1; });
       a = thick(filled);
-      if (a) { for (let i = 0; i < n; i++) if (filled[i]) seal[i] = 1; const p = plansFromWalls(seal, a.W, w, h, a.t); if (good(p)) return { mode: 'double-line', t: a.t, plans: p }; }
+      if (a) { for (let i = 0; i < n; i++) if (filled[i]) seal[i] = 1; const p = plansFromWalls(seal, a.W, w, h, a.t, false); if (good(p)) return { mode: 'double-line', t: a.t, plans: p }; }
     }
   }
 
-  // 3. single-line sketch: every big connected line drawing counts as wall
+  // 3. solid walls whose doors are all wide (strict sealing leaked everywhere)
+  if (relaxedSolid && good(relaxedSolid)) return { mode: 'solid-wide-doors', t: a.t, plans: relaxedSolid };
+
+  // 4. single-line sketch: every big connected line drawing counts as wall
   {
     const il = labelMask(ink, w, h), W = new Uint8Array(n), big = 0.25 * Math.min(w, h), keep = new Uint8Array(il.comps.length + 1);
     for (const c of il.comps) if (Math.max(c.x1 - c.x0, c.y1 - c.y0) >= big) keep[c.id] = 1;
     for (let i = 0; i < n; i++) if (keep[il.lab[i]]) W[i] = 1;
-    const p = plansFromWalls(seal, W, w, h, 2); if (good(p)) return { mode: 'single-line', t: 2, plans: p };
+    const p = plansFromWalls(seal, W, w, h, 2, false); if (good(p)) return { mode: 'single-line', t: 2, plans: p };
   }
   return { mode: 'none', t: 0, plans: [] };
 }
@@ -414,6 +438,36 @@ function inPoly(poly, p) {
 }
 
 globalThis.WM = { slugify, inferLevel, parseLength, floorFromEditor, editorFromFloor, samplesToCsv, snapPoint, detectPlan, distSeg, inPoly };
+
+// ---------------------------------------------------------------- PDF plans
+// pdf.js is too big to carry in the firmware, so it is fetched from cdnjs when a PDF is chosen.
+// Both scripts load as plain <script> tags (allowed in sandboxed artifact frames, unlike a
+// cross-origin Worker): with pdfjsWorker present, pdf.js runs its worker on the main thread.
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+function loadScript(src) {
+  return new Promise((ok, no) => { const e = document.createElement('script'); e.src = src; e.onload = ok; e.onerror = () => no(new Error(src)); document.head.append(e); });
+}
+async function pdfPageImage(file) {
+  try {
+    if (!globalThis.pdfjsWorker) await loadScript(PDFJS + 'pdf.worker.min.js');
+    if (!globalThis.pdfjsLib) await loadScript(PDFJS + 'pdf.min.js');
+  } catch (e) {
+    throw new Error('Reading a PDF needs an internet connection, and this device has none right now (it is normal on the CYD hotspot).\n'
+      + 'Take a screenshot of the plan page, or export it as PNG, and load that instead. Or prepare the floor here later when online.');
+  }
+  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  let n = 1;
+  if (pdf.numPages > 1) {
+    const a = await askText('This PDF has ' + pdf.numPages + ' pages. Which one shows the floor plans?', '1');
+    n = Math.min(pdf.numPages, Math.max(1, parseInt(a, 10) || 1));
+  }
+  const pg = await pdf.getPage(n), v1 = pg.getViewport({ scale: 1 });
+  const vp = pg.getViewport({ scale: 2400 / Math.max(v1.width, v1.height) });   // line drawings: ~2400 px is plenty
+  const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+  const cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height);
+  await pg.render({ canvasContext: cx, viewport: vp }).promise;
+  return { blob: await new Promise(ok => c.toBlob(ok, 'image/png')), page: ':p' + n };
+}
 
 // ---------------------------------------------------------------- device API (with offline fallback)
 let offline = false;
@@ -563,7 +617,7 @@ async function viewProject(slug) {
     const nm = newName.value.trim();
     if (!nm) return newName.focus();
     const id = Math.max(0, ...p.floors.map(f => f.id)) + 1;
-    viewEditor(slug, { id, name: nm, level: inferLevel(nm), height: 2.5, img: null, outline: [], closed: false, walls: [], chain: null, scale: [], mpp: null, anchor: null });
+    viewEditor(slug, { id, name: nm, level: inferLevel(nm, p.floors.map(f => f.name)), height: 2.5, img: null, outline: [], closed: false, walls: [], chain: null, scale: [], mpp: null, anchor: null });
   };
   const sampIn = h('input', { type: 'file', accept: '.jsonl,.json,.txt', 'aria-label': 'Import samples.jsonl' });
   sampIn.onchange = async () => {
@@ -596,7 +650,7 @@ async function viewProject(slug) {
             p.floors = p.floors.filter(x => x.id !== f.id); p.objects = p.objects.filter(o => o.floor !== f.id); await save(); viewProject(slug);
           } }, 'Delete'))))))) : h('p', {}, 'No floors yet. Add the first one below — you will trace its walls over your floor plan image.'),
     h('div', { class: 'row' }, newName, h('button', { onclick: addFloor }, 'Add floor')),
-    h('p', { class: 'small' }, 'Levels are worked out from the name (basement −1, ground 0, first 1 …) and can be changed in the editor.'),
+    h('p', { class: 'small' }, 'Levels are worked out from the name: basement −1, ground 0. "First floor" is ground level unless the scan set also has a ground floor (then it is the floor above). Change it in the editor if that guess is wrong.'),
     h('h2', {}, 'Placed objects'),
     p.objects.length ? h('div', { class: 'tablewrap' }, h('table', {}, h('tr', {}, h('th', {}, 'Name'), h('th', {}, 'Type'), h('th', {}, 'Floor'), h('th', {}, 'Height'), h('th', {}, 'Radios (BSSID)'), h('th', {}, '')), ...objRows))
       : h('p', {}, 'Routers, mesh nodes and other devices are placed on the CYD itself (PLACE mode). They appear here so you can give them proper names.'),
@@ -744,19 +798,25 @@ function viewEditor(slug, ed) {
   nameIn.onchange = () => { ed.name = nameIn.value.trim() || ed.name; };
   levelIn.onchange = () => { ed.level = parseInt(levelIn.value, 10) || 0; };
   heightIn.onchange = () => { const v = parseLength(heightIn.value); if (v && v >= 1.5 && v <= 6) ed.height = v; heightIn.value = r2(ed.height) + 'm'; };
-  const file = h('input', { type: 'file', accept: 'image/*', 'aria-label': 'Floor plan image' });
-  file.onchange = () => {
+  const file = h('input', { type: 'file', accept: 'image/*,application/pdf,.pdf', 'aria-label': 'Floor plan image or PDF' });
+  file.onchange = async () => {
     const f = file.files[0]; if (!f) return;
+    let src = f, page = '';
+    if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) {
+      say('Reading the PDF…');
+      try { const r = await pdfPageImage(f); src = r.blob; page = r.page; }
+      catch (e) { return notify(e.message); }
+    }
     const img = new Image();
     img.onload = () => {
       ed.img = img; fit(); draw();
       if (ed.outline.length || ed.walls.length) return say('Image loaded behind the existing tracing - they may not line up. Auto-trace replaces the tracing.');
-      scaleKey = 'wm:scale:' + f.name + ':' + f.size;
+      scaleKey = 'wm:scale:' + f.name + ':' + f.size + page;
       { const m = parseFloat(store.get(scaleKey)); if (m > 0 && !ed.mpp) ed.mpp = m; }
       autoTrace();
     };
     img.onerror = () => notify('That file could not be read as an image. Export or screenshot the plan as PNG or JPG first.');
-    img.src = URL.createObjectURL(f);
+    img.src = URL.createObjectURL(src);
   };
   const tools = h('div', { class: 'row' });
   function renderTools() {
@@ -795,7 +855,7 @@ function viewEditor(slug, ed) {
   show(
     h('div', { class: 'row' }, h('button', { onclick: async () => { if (!history.length || await sure('Leave without saving this floor?', 'Leave')) viewProject(slug); } }, '‹ Back'),
       h('label', {}, 'Floor name', nameIn), h('label', {}, 'Level', levelIn), h('label', {}, 'Wall height', heightIn)),
-    h('div', { class: 'row' }, h('label', {}, 'Floor plan image (PNG / JPG) - walls are traced automatically', file), h('button', { onclick: rect }, 'Or: simple rectangle…'),
+    h('div', { class: 'row' }, h('label', {}, 'Floor plan (PDF, PNG or JPG) - walls are traced automatically', file), h('button', { onclick: rect }, 'Or: simple rectangle…'),
       h('button', { class: 'on', onclick: saveFloor }, 'Save floor to CYD')),
     tools, msg, cv,
     h('p', { class: 'small' }, 'The image never leaves your browser — only the traced lines are sent to the CYD. Drag to move the plan, scroll or use − / + to zoom. Automatic tracing finds straight horizontal and vertical walls; add angled ones with Walls. If a sheet shows several floors, load the same image for each floor and tap the one you want.'),
