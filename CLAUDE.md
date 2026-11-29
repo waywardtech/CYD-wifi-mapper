@@ -71,11 +71,13 @@ flash kit). Never commit a real floor plan; it carries an address and the apprai
   Cause assumed to be bit-bang clock too fast for the XPT2046 (pressure never registered).
   v0.1.1 adds 2 us half-periods, uses the pen IRQ (GPIO 36) as well as pressure, and shows
   raw z/x/y/irq live on the calibration screen. Ask for those numbers if touch still fails.
+- v0.1.1 confirmed: touch and calibration work, SD (VSPI) works alongside the display (HSPI),
+  the scan set on the card is listed, and the hotspot serves the setup page at 192.168.4.1.
 
 ## Not yet verified on hardware
 
-The touch fix above, default touch ranges, 3-tap calibration,
-SD on VSPI alongside the display on HSPI, scan duration, and free heap with the hotspot up.
+Touch accuracy across the screen, scan duration, free heap with the hotspot up, and a full
+place / bind / survey / view session.
 Treat reports from a real device as ground truth over anything in the simulator.
 
 ## Ideas parked for later
