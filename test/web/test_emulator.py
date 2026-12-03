@@ -53,9 +53,11 @@ def main():
         # demo has objects but no samples -> starts in SURVEY. Go round to PLACE.
         tap(30, 225); tap(30, 225)
         tap(300, 10)                       # ISO -> 2D
-        tap(90, 225)                       # ADD
         tap(200, 120)                      # a spot on the plan
         tap(100, 24 + 30 + 10)             # "Mesh node"
+        assert pg.evaluate("WM_EMU.wm_screen()") == 5, "name screen expected"
+        pg.screenshot(path=os.path.join(shots, "emu_name.png"))
+        tap(200, 225)                      # OK keeps the suggested name
         objs = json.loads(stored(PROJECT))["objects"]
         assert objs[-1]["name"] == "Mesh node 3" and objs[-1]["bssids"] == [], objs[-1]
         tap(148, 225)                      # BIND (new object is selected)

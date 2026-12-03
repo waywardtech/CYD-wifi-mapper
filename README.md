@@ -35,8 +35,8 @@ Survey tools that answer those questions exist, but they're laptop software buil
 | | |
 |---|---|
 | 🏠 **Floor plans in, model out** | Load an estate agent or survey plan image. Walls are found and traced automatically, then stacked by level: Basement, Ground, First and so on, worked out from the floor's name. |
-| 🧊 **Wireframe model** | Isometric by default, 2D plan with one tap. Drag to rotate in 3D or pan in 2D. Other floors show as faint outlines above and below. |
-| 📍 **Place your kit** | Router, mesh nodes, switches, speakers, TVs, consoles. Tap the spot in 2D, then set the height in 3D by dragging a pole. |
+| 🧊 **Wireframe model** | Isometric by default, 2D plan with one tap. Drag to move the plan; *TURN* makes drag rotate the 3D view. *+* and *-* zoom in up to 12× on whatever is selected, for placing things precisely (in the browser build, pinch or the mouse wheel zooms where you point; the CYD's resistive screen senses one finger only). Other floors show as faint outlines above and below. |
+| 📍 **Place your kit** | Router, mesh nodes, switches, speakers, TVs, consoles. In *PLACE*, tap a spot (2D or 3D), pick what it is, then name it with the on-screen keyboard or just tap OK. Set the height in 3D by dragging a pole. |
 | 🔗 **Bind radios** | Stand next to a router or mesh node and pick it from a list of what the CYD can hear. The strongest entry is almost always the device in front of you. |
 | 📶 **Survey** | Tap where you're standing, optionally set how high you're holding it, then *SCAN HERE*. Three scans are averaged and up to 24 access points are saved per spot, so binding a node later still counts readings already taken. |
 | 🎨 **Heat maps** | Red through yellow to green, clipped to the inside of the floor's outline. Readings far from any measurement are drawn darker, because they're guesses. |
@@ -53,7 +53,7 @@ Survey tools that answer those questions exist, but they're laptop software buil
 <td width="33%"><img src="docs/images/screen-bind.png" alt="The BIND list, titled Stand by Mesh node 1: strongest first. Rows show signal strength, channel, network name and the end of each radio's address, for example minus 66, channel 6, HomeNet."></td>
 </tr>
 <tr>
-<td><sub><b>1. Place.</b> Switch to 2D, tap <i>ADD</i>, tap the spot, choose what it is.</sub></td>
+<td><sub><b>1. Place.</b> In <i>PLACE</i>, tap the spot, choose what it is, then name it or tap <i>OK</i>.</sub></td>
 <td><sub><b>2. Set the height.</b> In ISO, drag the amber pole. Walls are assumed a standard height per floor.</sub></td>
 <td><sub><b>3. Bind.</b> Standing by a node, pick its radio. Strongest first.</sub></td>
 </tr>

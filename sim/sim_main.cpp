@@ -40,7 +40,10 @@ static void shot(const char* name) {
   fclose(rc.f);
 }
 
-static void settle() { for (int i = 0; i < 4; i++) { hp.now += 200; app.tick(); } }
+static void settle() {
+  if (!app.pendingOpen.empty()) { RecCanvas rc; app.draw(rc); }  // the "Opening" overlay, then the load
+  for (int i = 0; i < 4; i++) { hp.now += 200; app.tick(); }
+}
 static void tap(int x, int y) { app.touch(true, x, y); app.touch(true, x, y); app.touch(false, x, y); settle(); }
 static void drag(int x0, int y0, int x1, int y1) {
   app.touch(true, x0, y0);
@@ -83,13 +86,14 @@ int main() {
   app.mode = M_PLACE;
   app.iso = false; settle();
   shot("place_2d");
-  // add a console through the real touch flow
-  tap(90, 225);
+  // add a console through the real touch flow: tap the spot, pick what it is, name it
   float sx, sy;
   app.view.project(2.6f, 8.5f, 0, sx, sy);
   tap((int)sx, (int)sy);
   shot("place_pick_kind");
   tap(100, 24 + 5 * 30 + 10);
+  shot("place_name");
+  tap(200, 225);  // OK keeps "Console 1"
   app.iso = true; settle();
   shot("place_iso_height");
   app.selObj = 1;
@@ -117,7 +121,9 @@ int main() {
 
   app.mode = M_VIEW; app.heatDirty = true;
   shot("view_field_iso_best");
+  app.turn = true;  // TURN: drag turns the model instead of moving it
   drag(120, 120, 200, 95);
+  app.turn = false;
   shot("view_field_iso_rotated");
   app.iso = false; settle();
   shot("view_field_2d_best");

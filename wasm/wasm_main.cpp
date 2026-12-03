@@ -148,6 +148,10 @@ static App* appPtr() {
 extern "C" {
 EXPORT(wm_init) void wm_init() { appPtr()->begin(); }
 EXPORT(wm_touch) void wm_touch(int down, int x, int y) { appPtr()->touch(down != 0, x, y); }
+// Two-finger gestures (the CYD's own screen is single-touch, so these exist only here).
+EXPORT(wm_touch_cancel) void wm_touch_cancel() { appPtr()->touchCancel(); }
+EXPORT(wm_zoom_at) void wm_zoom_at(int permille, int x, int y) { appPtr()->zoomAt(permille / 1000.0f, x, y); }
+EXPORT(wm_pan) void wm_pan(int dx, int dy) { appPtr()->panBy(dx, dy); }
 // Run one loop iteration. Returns 1 if the screen was redrawn.
 EXPORT(wm_frame) int wm_frame() {
   App& a = *appPtr();

@@ -22,7 +22,7 @@
   const emu = h('div', { id: 'emu' },
     h('div', { id: 'bezel' }, cv, h('small', {}, 'ESP32-2432S028R · CHEAP YELLOW DISPLAY · EMULATED')),
     h('p', { class: 'note' }, h('b', {}, 'The radio is simulated. '), 'A browser cannot scan Wi-Fi, so BIND and SCAN HERE use a simple model: every router and mesh node you place transmits, and walls and floors weaken it. Everything else is the real device software. Measurements taken on an actual CYD can be imported in SETUP and viewed here.'),
-    h('p', { class: 'small' }, 'Tap and drag on the screen as you would with a finger. Drag rotates the model in ISO and pans it in 2D. Start in PLACE: switch to 2D, ADD, tap a spot; then SURVEY: tap where you stand, SCAN HERE; then VIEW.'),
+    h('p', { class: 'small' }, 'Tap and drag on the screen as you would with a finger. Drag moves the plan; TURN (in ISO) makes drag turn it instead. Pinch with two fingers, or use the mouse wheel, to zoom where you point; the real CYD senses one finger, so there it is + and -. Start in PLACE: tap a spot, pick what it is, OK; then SURVEY: tap where you stand, SCAN HERE; then VIEW.'),
     status);
   const tabDev = h('button', { onclick: () => show('device') }, 'DEVICE'), tabSet = h('button', { onclick: () => show('setup') }, 'SETUP');
   mainEl.before(h('nav', { id: 'tabs', 'aria-label': 'Sections' }, tabDev, tabSet));
@@ -66,11 +66,48 @@
   };
 
   const pos = e => { const r = cv.getBoundingClientRect(); return [Math.max(0, Math.min(W - 1, (e.clientX - r.left) * W / r.width | 0)), Math.max(0, Math.min(H - 1, (e.clientY - r.top) * H / r.height | 0))]; };
-  let held = false;
-  cv.addEventListener('pointerdown', e => { if (!ex) return; cv.setPointerCapture(e.pointerId); held = true; const p = pos(e); ex.wm_touch(1, p[0], p[1]); e.preventDefault(); });
-  cv.addEventListener('pointermove', e => { if (ex && held) { const p = pos(e); ex.wm_touch(1, p[0], p[1]); } });
-  const lift = e => { if (ex && held) { held = false; const p = pos(e); ex.wm_touch(0, p[0], p[1]); } };
+  // One finger is passed through as the CYD's touch. A second finger turns the press into a
+  // pinch: spread to zoom about the fingers, move both to pan. The real CYD's resistive screen
+  // senses one point only, so on the device zoom is the + and - buttons.
+  cv.style.touchAction = 'none';
+  const fingers = new Map();
+  let pinch = null;
+  const pinchState = () => { const [a, b] = [...fingers.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, cx: (a[0] + b[0]) / 2, cy: (a[1] + b[1]) / 2 }; };
+  cv.addEventListener('pointerdown', e => {
+    if (!ex) return;
+    try { cv.setPointerCapture(e.pointerId); } catch (_) { /* synthetic events */ }
+    e.preventDefault();
+    const p = pos(e);
+    fingers.set(e.pointerId, p);
+    if (fingers.size === 1 && !pinch) ex.wm_touch(1, p[0], p[1]);
+    else if (fingers.size === 2) { ex.wm_touch_cancel(); pinch = pinchState(); }
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!ex || !fingers.has(e.pointerId)) return;
+    const p = pos(e);
+    fingers.set(e.pointerId, p);
+    if (pinch && fingers.size === 2) {
+      const now = pinchState();
+      ex.wm_pan(Math.round(now.cx - pinch.cx), Math.round(now.cy - pinch.cy));
+      ex.wm_zoom_at(Math.round(1000 * now.d / pinch.d), now.cx | 0, now.cy | 0);
+      pinch = now;
+    } else if (!pinch) ex.wm_touch(1, p[0], p[1]);
+  });
+  const lift = e => {
+    if (!ex || !fingers.has(e.pointerId)) return;
+    const p = pos(e);
+    fingers.delete(e.pointerId);
+    if (pinch) { if (!fingers.size) pinch = null; }   // no tap or drag after a pinch
+    else if (!fingers.size) ex.wm_touch(0, p[0], p[1]);
+  };
   cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
+  // A mouse wheel or trackpad pinch zooms about the pointer, as a pinch would on a phone.
+  cv.addEventListener('wheel', e => {
+    if (!ex) return;
+    e.preventDefault();
+    const p = pos(e);
+    ex.wm_zoom_at(Math.round(1000 * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002))), p[0], p[1]);
+  }, { passive: false });
 
   async function boot() {
     show('device');

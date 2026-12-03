@@ -11,6 +11,9 @@ namespace wm {
 namespace {
 const float PI_2 = 1.5707963f;
 const int ROWS = 6, ROW_H = 30, ROW_Y = 24;
+// On-screen keyboard for names: four rows of ten keys, then SHIFT / SPACE / CLEAR. '<' is backspace.
+const char* const KEY_ROWS[4] = {"1234567890", "QWERTYUIOP", "ASDFGHJKL'", "ZXCVBNM-.<"};
+const int KEY_Y = 52, KEY_H = 30, KEY_W = 32;
 
 // CAD-style palette
 const uint16_t C_BG = 0x0000;
@@ -66,8 +69,8 @@ bool App::openProject(const std::string& s) {
   floorIdx = 0;
   for (size_t i = 0; i < proj.floors.size(); i++)
     if (proj.floors[i].level == 0) floorIdx = (int)i;
-  selObj = -1;
-  addArmed = meSet = false;
+  selObj = nameObj = -1;
+  meSet = turn = false;
   src = SRC_BEST;
   zoom = 1;
   panX = panY = 0;
@@ -131,6 +134,12 @@ void App::tick() {
     dirty = true;
   }
   if (pendingScan && overlayShown) doScan();
+  if (!pendingOpen.empty() && overlayShown) {
+    std::string s = pendingOpen;
+    pendingOpen.clear();
+    overlayShown = false;
+    openProject(s);
+  }
 }
 
 // ------------------------------------------------------------------ sources
@@ -180,15 +189,30 @@ void App::buildButtons(std::vector<Btn>& o) const {
     o.push_back({0, by, 110, BOT_H, B_CANCEL, "CANCEL", false});
     o.push_back({110, by, 105, BOT_H, B_PREV, "PREV", false});
     o.push_back({215, by, 105, BOT_H, B_NEXT, "NEXT", false});
+  } else if (screen == S_NAME) {
+    for (int r = 0; r < 4; r++)
+      for (int i = 0; KEY_ROWS[r][i]; i++) {
+        char ch = KEY_ROWS[r][i];
+        char shown = (!nameShift && ch >= 'A' && ch <= 'Z') ? (char)(ch - 'A' + 'a') : ch;
+        o.push_back({i * KEY_W, KEY_Y + r * KEY_H, KEY_W, KEY_H, B_KEY + (int)(unsigned char)ch,
+                     ch == '<' ? "DEL" : std::string(1, shown), false});
+      }
+    const int ry = KEY_Y + 4 * KEY_H;
+    o.push_back({0, ry, 80, by - ry, B_SHIFT, "SHIFT", nameShift});
+    o.push_back({80, ry, 160, by - ry, B_SPACE, "SPACE", false});
+    o.push_back({240, ry, 80, by - ry, B_CLEAR, "CLEAR", false});
+    o.push_back({0, by, 110, BOT_H, B_CANCEL, "CANCEL", false});
+    o.push_back({110, by, 210, BOT_H, B_OK, "OK", true});
   } else if (screen == S_MAP) {
     const Floor* f = curFloor();
     o.push_back({0, 0, 26, TOP_H, B_HOME, "=", false});
     o.push_back({26, 0, 112, TOP_H, B_FLOOR, f ? trunc(f->name, 12) + " >" : "-", false});
+    if (iso) o.push_back({228, 0, 48, TOP_H, B_TURN, "TURN", turn});
     o.push_back({276, 0, 44, TOP_H, B_ISO, iso ? "ISO" : "2D", false});
     static const char* MODES[] = {"PLACE", "SURVEY", "VIEW"};
     o.push_back({0, by, 64, BOT_H, B_MODE, MODES[mode], true});
     if (mode == M_PLACE) {
-      o.push_back({64, by, 56, BOT_H, B_ADD, "ADD", addArmed});
+      o.push_back({64, by, 56, BOT_H, B_NAME, "NAME", false});
       o.push_back({120, by, 56, BOT_H, B_BIND, "BIND", false});
       o.push_back({176, by, 56, BOT_H, B_DEL, "DEL", false});
     } else if (mode == M_SURVEY) {
@@ -219,12 +243,79 @@ void App::openList(ListPurpose p, const std::string& title) {
   dirty = true;
 }
 
+void App::openName(int obj) {
+  if (obj < 0 || obj >= (int)proj.objects.size()) return;
+  nameObj = obj;
+  nameText = proj.objects[obj].name;
+  nameShift = nameText.empty() || nameText.back() == ' ';
+  screen = S_NAME;
+  dirty = true;
+}
+
+void App::key(char ch) {
+  if (ch == '<') {
+    if (!nameText.empty()) nameText.pop_back();
+  } else if (nameText.size() < NAME_CHARS) {
+    if (ch >= 'A' && ch <= 'Z' && !nameShift) ch = (char)(ch - 'A' + 'a');
+    nameText += ch;
+    if (ch != ' ') nameShift = false;
+  }
+  if (ch == ' ' || nameText.empty()) nameShift = true;  // capitalise each word
+  dirty = true;
+}
+
+// Zoom about a screen point: the floor under it stays under it, so you can zoom onto a corner.
+void App::zoomAt(float factor, int sx, int sy) {
+  if (!curFloor() || factor <= 0) return;
+  float ax, ay, bx, by;
+  view.unproject((float)sx, (float)sy, 0, ax, ay);
+  zoom = clampf(zoom * factor, ZOOM_MIN, ZOOM_MAX);
+  updateView();
+  view.unproject((float)sx, (float)sy, 0, bx, by);
+  panX += ax - bx;
+  panY += ay - by;
+  updateView();
+  dirty = true;
+}
+
+// The floor point that was under the finger follows it, in 2D and in ISO alike.
+void App::panBy(int dx, int dy) {
+  if (!curFloor() || (!dx && !dy)) return;
+  float ax, ay, bx, by;
+  view.unproject((float)view.sx0, (float)view.sy0, 0, ax, ay);
+  view.unproject((float)(view.sx0 - dx), (float)(view.sy0 - dy), 0, bx, by);
+  panX += bx - ax;
+  panY += by - ay;
+  // keep the floor reachable: no further than one floor-width off centre
+  Bounds b = floorBounds(*curFloor());
+  float mx = std::max(b.x1 - b.x0, 2.0f), my = std::max(b.y1 - b.y0, 2.0f);
+  panX = clampf(panX, -mx, mx);
+  panY = clampf(panY, -my, my);
+  updateView();
+  dirty = true;
+}
+
+void App::turnBy(int dx, int dy) {
+  if (isoT < 0.5f || (!dx && !dy)) return;
+  isoYaw -= dx * 0.012f;
+  isoPitch = clampf(isoPitch + dy * 0.008f, 0.25f, 1.35f);
+  updateView();
+  dirty = true;
+}
+
 void App::press(int id) {
   dirty = true;
+  if (id >= B_KEY) {
+    if (screen == S_NAME) key((char)(id - B_KEY));
+    return;
+  }
   if (id >= B_ROW) {
     int idx = id - B_ROW;
     if (screen == S_HOME) {
-      if (idx < (int)slugs.size()) openProject(slugs[idx]);
+      if (idx < (int)slugs.size()) {  // show "Opening" first: reading the card takes a moment
+        pendingOpen = slugs[idx];
+        overlayShown = false;
+      }
     } else if (screen == S_LIST) {
       listPick(idx);
     }
@@ -238,8 +329,35 @@ void App::press(int id) {
     case B_NEXT:
       if ((size_t)(page + 1) * ROWS < count) page++;
       break;
-    case B_CANCEL:
+    case B_CANCEL:  // list: nothing chosen; naming: keep the name it had
       screen = S_MAP;
+      nameObj = -1;
+      break;
+    case B_OK:
+      if (screen == S_NAME && nameObj >= 0 && nameObj < (int)proj.objects.size()) {
+        while (!nameText.empty() && nameText.back() == ' ') nameText.pop_back();
+        if (!nameText.empty() && nameText != proj.objects[nameObj].name) {
+          proj.objects[nameObj].name = nameText;
+          saveProject();
+        }
+        say(proj.objects[nameObj].name + (iso ? " - drag pole = height" : " - ISO sets height"));
+      }
+      nameObj = -1;
+      screen = S_MAP;
+      break;
+    case B_SHIFT:
+      nameShift = !nameShift;
+      break;
+    case B_SPACE:
+      if (!nameText.empty() && nameText.back() != ' ') key(' ');
+      break;
+    case B_CLEAR:
+      nameText.clear();
+      nameShift = true;
+      break;
+    case B_TURN:
+      turn = !turn;
+      say(turn ? "Drag turns the model" : "Drag moves the model");
       break;
     case B_HOTSPOT:
       P.hotspot(true);
@@ -268,17 +386,28 @@ void App::press(int id) {
       break;
     case B_MODE:
       mode = (Mode)((mode + 1) % 3);
-      addArmed = false;
       heatDirty = true;
+      if (mode == M_PLACE) say("Tap a spot to add something");
+      else if (mode == M_SURVEY) say("Tap where you stand");
       break;
     case B_ZIN:
-    case B_ZOUT:
-      zoom = clampf(zoom * (id == B_ZIN ? 1.25f : 0.8f), 0.5f, 6.0f);
-      updateView();
+    case B_ZOUT: {  // about the selected thing if it is on screen, else the middle of the map
+      int zx = view.sx0, zy = view.sy0;
+      float px, py;
+      if (mode == M_PLACE && selObj >= 0 && selObj < (int)proj.objects.size() && curFloor() &&
+          proj.objects[selObj].floor == curFloor()->id) {
+        view.project(proj.objects[selObj].x, proj.objects[selObj].y, 0, px, py);
+        if (px >= 0 && px < SCR_W && py >= TOP_H && py < SCR_H - BOT_H) zx = (int)px, zy = (int)py;
+      } else if (mode == M_SURVEY && meSet) {
+        view.project(meX, meY, 0, px, py);
+        if (px >= 0 && px < SCR_W && py >= TOP_H && py < SCR_H - BOT_H) zx = (int)px, zy = (int)py;
+      }
+      zoomAt(id == B_ZIN ? 1.4f : 1 / 1.4f, zx, zy);
       break;
-    case B_ADD:
-      addArmed = !addArmed;
-      if (addArmed) say(iso ? "Switch to 2D, then tap the spot" : "Tap where it sits");
+    }
+    case B_NAME:
+      if (selObj < 0) say("Tap a thing to select it");
+      else openName(selObj);
       break;
     case B_DEL:
       if (selObj < 0) {
@@ -350,9 +479,8 @@ void App::listPick(int idx) {
     o.z = std::min(kindDefaultZ(o.kind), f->height);
     proj.objects.push_back(o);
     selObj = (int)proj.objects.size() - 1;
-    addArmed = false;
     saveProject();
-    say(o.name + " - set height in ISO");
+    openName(selObj);  // OK keeps the suggested name
   } else if (listPurpose == L_BIND && selObj >= 0 && selObj < (int)proj.objects.size()) {
     MapObject& o = proj.objects[selObj];
     if (!o.bssids.empty()) {
@@ -513,35 +641,25 @@ int App::pickSample(int sx, int sy) const {
 
 void App::mapTap(int sx, int sy) {
   float wx, wy;
-  view.unproject((float)sx, (float)sy, 0, wx, wy);
-  bool plan = isoT < 0.5f;
+  view.unproject((float)sx, (float)sy, 0, wx, wy);  // the floor under the finger, in 2D or ISO
   if (mode == M_PLACE) {
     int hit = pickObject(sx, sy);
     if (hit >= 0) {
       selObj = hit;
-      addArmed = false;
-    } else if (addArmed) {
-      if (!plan) {
-        say("Switch to 2D to place");
-      } else {
-        pendX = wx;
-        pendY = wy;
-        listItems.clear();
-        for (int k = 0; k < K_COUNT; k++) listItems.push_back(kindName((uint8_t)k));
-        openList(L_KIND, "What is it?");
-      }
+    } else if (selObj >= 0) {
+      selObj = -1;  // first tap away just lets go of the selection
     } else {
-      selObj = -1;
+      pendX = wx;
+      pendY = wy;
+      listItems.clear();
+      for (int k = 0; k < K_COUNT; k++) listItems.push_back(kindName((uint8_t)k));
+      openList(L_KIND, "Add here: what is it?");
     }
   } else if (mode == M_SURVEY) {
-    if (!plan) {
-      say("Use 2D to set your position");
-    } else {
-      meSet = true;
-      meX = wx;
-      meY = wy;
-      say("Position set. ISO = height");
-    }
+    meSet = true;
+    meX = wx;
+    meY = wy;
+    say("Spot set - SCAN HERE");
   } else {
     int s = pickSample(sx, sy);
     if (s >= 0) {
@@ -550,6 +668,11 @@ void App::mapTap(int sx, int sy) {
     }
   }
   dirty = true;
+}
+
+void App::touchCancel() {
+  tDown = tDrag = tPole = false;
+  tBtn = B_NONE;
 }
 
 void App::touch(bool down, int x, int y) {
@@ -570,17 +693,14 @@ void App::touch(bool down, int x, int y) {
       if (tPole) {
         poleSet(y);
       } else {
-        if (!tDrag && (abs(x - tx0) > 8 || abs(y - ty0) > 8)) tDrag = true;
+        if (!tDrag && (abs(x - tx0) > 8 || abs(y - ty0) > 8)) {
+          tDrag = true;  // the drag starts where the finger went down: no movement is lost
+          dx = x - tx0;
+          dy = y - ty0;
+        }
         if (tDrag && (dx || dy)) {
-          if (isoT > 0.5f) {
-            isoYaw -= dx * 0.012f;
-            isoPitch = clampf(isoPitch + dy * 0.008f, 0.25f, 1.35f);
-          } else {
-            panX -= dx / view.scale;
-            panY -= dy / view.scale;
-          }
-          updateView();
-          dirty = true;
+          if (turn && isoT > 0.5f) turnBy(dx, dy);
+          else panBy(dx, dy);
         }
       }
     }
@@ -621,7 +741,7 @@ void App::drawButtons(Canvas& c) {
     if (k.y + k.h < c.bandY0 || k.y > c.bandY1) continue;
     c.fillRect(k.x, k.y, k.w, k.h, k.on ? C_ON : C_BAR);
     c.drawRect(k.x, k.y, k.w, k.h, C_BTN);
-    bool row = k.id >= B_ROW;
+    bool row = k.id >= B_ROW && k.id < B_KEY;
     int tw = c.textW(k.label.c_str(), 2);
     int txx = row ? k.x + 8 : k.x + (k.w - tw) / 2;
     c.text(txx, k.y + (k.h - 16) / 2 + 1, k.label.c_str(), k.on ? C_AMBER : C_TEXT, 2);
@@ -820,7 +940,7 @@ void App::drawMap(Canvas& c) {
     c.fillRect(0, TOP_H, SCR_W, 14, C_BAR);
     c.text(4, TOP_H + 3, toast.c_str(), C_AMBER, 1);
   } else {
-    c.text(142, 6, trunc(info, 22).c_str(), ic, 1);
+    c.text(142, 6, trunc(info, iso ? 14 : 22).c_str(), ic, 1);
   }
 }
 
@@ -883,21 +1003,38 @@ void App::drawDetail(Canvas& c) {
   c.text(8, 222, "Tap anywhere to close", C_MUTED, 1);
 }
 
+void App::drawName(Canvas& c) {
+  c.fillRect(0, 0, SCR_W, SCR_H, C_BG);
+  const char* kind = nameObj >= 0 && nameObj < (int)proj.objects.size() ? kindName(proj.objects[nameObj].kind) : "";
+  c.text(8, 3, fmt("Name this %s", kind).c_str(), C_WALL, 2);
+  c.fillRect(8, 24, 304, 24, C_BAR);
+  c.drawRect(8, 24, 304, 24, C_AMBER);
+  c.text(14, 28, (nameText + "_").c_str(), C_TEXT, 2);
+  drawButtons(c);
+}
+
+// A box over whatever is on screen while something blocking runs. The device cannot animate
+// during a blocking SD read or Wi-Fi scan, so it says what is happening and roughly how long.
+void App::drawOverlay(Canvas& c) {
+  const char* head = pendingScan ? "Scanning Wi-Fi..." : "Opening...";
+  std::string sub = pendingScan ? "hold still (~8 s)" : trunc(pendingOpen, 30);
+  c.fillRect(50, 88, 220, 58, C_BAR);
+  c.drawRect(50, 88, 220, 58, C_AMBER);
+  c.text(160 - c.textW(head, 2) / 2, 96, head, C_AMBER, 2);
+  c.text(160 - c.textW(sub.c_str(), 1) / 2, 118, sub.c_str(), C_MUTED, 1);
+  if (c.bandY1 >= SCR_H - 1) overlayShown = true;
+}
+
 void App::draw(Canvas& c) {
   switch (screen) {
     case S_HOME: drawHome(c); break;
     case S_HOTSPOT: drawHotspot(c); break;
     case S_LIST: drawList(c); break;
     case S_DETAIL: drawDetail(c); break;
+    case S_NAME: drawName(c); break;
     default: drawMap(c); break;
   }
-  if (pendingScan) {
-    c.fillRect(60, 92, 200, 50, C_BAR);
-    c.drawRect(60, 92, 200, 50, C_AMBER);
-    c.text(92, 100, "Scanning Wi-Fi...", C_AMBER, 2);
-    c.text(104, 122, "hold still (~8 s)", C_MUTED, 1);
-    if (c.bandY1 >= SCR_H - 1) overlayShown = true;
-  }
+  if (pendingScan || !pendingOpen.empty()) drawOverlay(c);
 }
 
 }  // namespace wm

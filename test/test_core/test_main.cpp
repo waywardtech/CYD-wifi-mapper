@@ -167,6 +167,10 @@ static void tap(App& a, HostPlatform& hp, int x, int y) {
   a.touch(true, x, y);
   a.touch(false, x, y);
   hp.now += 300;
+  if (!a.pendingOpen.empty()) {  // opening a scan set waits for its overlay to be drawn
+    RecCanvas rc;
+    a.draw(rc);
+  }
   a.tick();
 }
 
@@ -198,20 +202,65 @@ static void test_app_flow() {
   hp.now += 400;
   app.tick();
   TEST_ASSERT_FLOAT_WITHIN(0.001, 0, app.isoT);
-  tap(app, hp, 90, 225);  // ADD
-  TEST_ASSERT_TRUE(app.addArmed);
+  // PLACE: a tap on an empty spot asks what it is, then offers a name
   float sx, sy;
   app.view.project(7.0f, 3.0f, 0, sx, sy);
   tap(app, hp, (int)sx, (int)sy);
   TEST_ASSERT_EQUAL(S_LIST, app.screen);
   tap(app, hp, 100, 24 + 4 * 30 + 10);  // row 4 = TV
+  TEST_ASSERT_EQUAL(S_NAME, app.screen);
   TEST_ASSERT_EQUAL(3, (int)app.proj.objects.size());
   TEST_ASSERT_EQUAL(K_TV, app.proj.objects[2].kind);
+  TEST_ASSERT_EQUAL_STRING("TV 1", app.nameText.c_str());
   TEST_ASSERT_FLOAT_WITHIN(0.15, 7.0, app.proj.objects[2].x);
   TEST_ASSERT_FLOAT_WITHIN(0.15, 3.0, app.proj.objects[2].y);
+  app.press(B_CLEAR);
+  for (char ch : std::string("DEN<N")) app.press(B_KEY + ch);
+  app.press(B_SPACE);
+  for (char ch : std::string("TV")) app.press(B_KEY + ch);
+  TEST_ASSERT_EQUAL_STRING("Den Tv", app.nameText.c_str());  // each word capitalised
+  tap(app, hp, 200, 225);  // OK
+  TEST_ASSERT_EQUAL(S_MAP, app.screen);
+  TEST_ASSERT_EQUAL_STRING("Den Tv", app.proj.objects[2].name.c_str());
   Project disk;
   TEST_ASSERT_TRUE(projectFromJson(hp.files["/wifimap/test-house/project.json"], disk));
   TEST_ASSERT_EQUAL(3, (int)disk.objects.size());  // saved to storage
+  TEST_ASSERT_EQUAL_STRING("Den Tv", disk.objects[2].name.c_str());
+
+  // tapping away lets go of the selection; the next tap adds; CANCEL adds nothing
+  app.view.project(2.0f, 6.0f, 0, sx, sy);
+  tap(app, hp, (int)sx, (int)sy);
+  TEST_ASSERT_EQUAL(-1, app.selObj);
+  TEST_ASSERT_EQUAL(S_MAP, app.screen);
+  tap(app, hp, (int)sx, (int)sy);
+  TEST_ASSERT_EQUAL(S_LIST, app.screen);
+  tap(app, hp, 40, 225);  // CANCEL
+  TEST_ASSERT_EQUAL(S_MAP, app.screen);
+  TEST_ASSERT_EQUAL(3, (int)app.proj.objects.size());
+
+  // zoom keeps the point under the finger; a drag moves the floor with the finger
+  float wx0, wy0, wx1, wy1;
+  app.view.unproject(100, 80, 0, wx0, wy0);
+  app.zoomAt(3.0f, 100, 80);
+  app.view.unproject(100, 80, 0, wx1, wy1);
+  TEST_ASSERT_FLOAT_WITHIN(0.01, wx0, wx1);
+  TEST_ASSERT_FLOAT_WITHIN(0.01, wy0, wy1);
+  TEST_ASSERT_FLOAT_WITHIN(0.01, 3.0, app.zoom);
+  app.view.project(7.0f, 3.0f, 0, sx, sy);
+  app.touch(true, (int)sx, (int)sy);
+  for (int i = 1; i <= 4; i++) app.touch(true, (int)sx + 5 * i, (int)sy + 3 * i);
+  app.touch(false, (int)sx + 20, (int)sy + 12);
+  float nx, ny;
+  app.view.project(7.0f, 3.0f, 0, nx, ny);
+  TEST_ASSERT_FLOAT_WITHIN(1.5, sx + 20, nx);
+  TEST_ASSERT_FLOAT_WITHIN(1.5, sy + 12, ny);
+  TEST_ASSERT_EQUAL(S_MAP, app.screen);  // a drag is not a tap
+  app.zoom = 1;
+  app.panX = app.panY = 0;
+  app.updateView();
+  app.view.project(7.0f, 3.0f, 0, sx, sy);
+  tap(app, hp, (int)sx, (int)sy);  // tapping a thing selects it
+  TEST_ASSERT_EQUAL(2, app.selObj);
 
   // ISO: drag the selected object's pole to change height
   tap(app, hp, 300, 10);

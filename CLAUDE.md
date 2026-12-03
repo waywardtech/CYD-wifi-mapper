@@ -74,6 +74,16 @@ flash kit). Never commit a real floor plan; it carries an address and the apprai
 - v0.1.1 confirmed: touch and calibration work, SD (VSPI) works alongside the display (HSPI),
   the scan set on the card is listed, and the hotspot serves the setup page at 192.168.4.1.
 
+## Touch model (v0.1.2)
+
+One finger: tap acts, drag pans (2D and ISO); *TURN* in ISO makes drag rotate instead. Zoom is
+*+*/*-* about the selection, 0.5-12x. The XPT2046 is single-touch (two fingers read as one point
+between them), so pinch exists only in the browser build: `web/emulator.html` turns a second
+pointer into `wm_touch_cancel` + `wm_zoom_at`/`wm_pan`. PLACE: tap empty spot -> kind list ->
+naming keyboard (`S_NAME`, OK keeps the suggested name); tap away from a selection first lets go of
+it. Opening a scan set goes through `pendingOpen` so the "Opening..." box is on screen before the
+blocking SD read, like `pendingScan`.
+
 ## Not yet verified on hardware
 
 Touch accuracy across the screen, scan duration, free heap with the hotspot up, and a full
@@ -82,7 +92,7 @@ Treat reports from a real device as ground truth over anything in the simulator.
 
 ## Ideas parked for later
 
-Move a placed object by dragging (currently delete + re-add); on-device rename; promiscuous-mode
+Move a placed object by dragging (currently delete + re-add); promiscuous-mode
 RSSI for client devices (Echo, TV, console) by MAC; wall-aware interpolation; a results viewer
 in the web app; angled walls and reading printed dimensions in auto-trace; compare two scan sets (before/after
 moving a router).

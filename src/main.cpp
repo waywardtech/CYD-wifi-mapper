@@ -15,7 +15,7 @@
 #include "web_assets.h"
 #include "wm_app.h"
 
-#define FW_VERSION "0.1.1"
+#define FW_VERSION "0.1.2"
 
 // ---- CYD pin map (the display pins are set in platformio.ini) ----
 static const int PIN_T_CLK = 25, PIN_T_CS = 33, PIN_T_DIN = 32, PIN_T_DOUT = 39, PIN_T_IRQ = 36;  // XPT2046 touch
