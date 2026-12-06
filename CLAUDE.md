@@ -84,11 +84,21 @@ naming keyboard (`S_NAME`, OK keeps the suggested name); tap away from a selecti
 it. Opening a scan set goes through `pendingOpen` so the "Opening..." box is on screen before the
 blocking SD read, like `pendingScan`.
 
-## Not yet verified on hardware
+- v0.1.2 flashed and used by hand end to end by the owner ("all is good"). Which board variant
+  and exact timings were not recorded; `docs/HARDWARE.md` says so. Treat reports from a real
+  device as ground truth over anything in the simulator.
 
-Touch accuracy across the screen, scan duration, free heap with the hotspot up, and a full
-place / bind / survey / view session.
-Treat reports from a real device as ground truth over anything in the simulator.
+## Releases and docs
+
+- Version lives in `FW_VERSION` (`src/main.cpp`). Pushing tag `vX.Y.Z` runs
+  `.github/workflows/release.yml`: it refuses a tag that doesn't match `FW_VERSION`, builds both
+  boards, merges each into one image flashable at 0x0, and publishes the notes from the matching
+  `## [X.Y.Z]` section of `CHANGELOG.md`. Add the changelog entry before tagging. Nothing has been
+  tagged yet, so the README's "Releases page" link has no files until v0.1.2 is tagged.
+- Docs: `README.md` (the front door; keep it truthful and re-run `tools/readme_images.py` after UI
+  changes), `docs/` (HARDWARE, SURVEY_GUIDE, TROUBLESHOOTING, ARCHITECTURE, ROADMAP, DATA_FORMAT),
+  plus CHANGELOG, CONTRIBUTING, SECURITY, CODE_OF_CONDUCT and `.github/` templates. When
+  `tools/readme_images.py` mapping breaks, it's because `sim/sim_main.cpp` shots were renumbered.
 
 ## Ideas parked for later
 

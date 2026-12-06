@@ -4,43 +4,46 @@
 
 # CYD WI-FI MAPPER
 
-### Walk your house with a $15 screen and see where the Wi-Fi really goes.
+### Your phone shows you the Wi-Fi where you're standing. This shows you the whole house.
 
 [![CI](https://github.com/waywardtech/CYD-wifi-mapper/actions/workflows/ci.yml/badge.svg)](https://github.com/waywardtech/CYD-wifi-mapper/actions/workflows/ci.yml)
-![PlatformIO](https://img.shields.io/badge/build-PlatformIO-f5822a)
+![Version](https://img.shields.io/badge/version-0.1.2-informational)
+![Status](https://img.shields.io/badge/status-runs%20on%20real%20hardware-brightgreen)
 ![Hardware](https://img.shields.io/badge/hardware-ESP32--2432S028R-F2C230)
-![Status](https://img.shields.io/badge/status-not%20yet%20run%20on%20hardware-lightgrey)
+![Cost](https://img.shields.io/badge/board-~%2415-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-**[The idea](#-the-idea)** · **[A survey, step by step](#-a-survey-step-by-step)** · **[Floor plans](#-floor-plans-traced-for-you)** · **[Try it in a browser](#-try-it-in-a-browser)** · **[Build and flash](#-build-and-flash)** · **[How it works](#-how-it-works)**
+**[The problem](#-the-problem)** · **[A survey, step by step](#-a-survey-step-by-step)** · **[Floor plans](#-floor-plans-traced-for-you)** · **[Try it in a browser](#-try-it-in-a-browser)** · **[Get started](#-get-started)** · **[Docs](#-documentation)** · **[How it works](#-how-it-works)**
 
 </div>
 
-<sub>Every picture on this page is drawn by the project's own code: device screens by the desktop simulator, the two above by the WebAssembly build of the firmware's UI. They are not photos of a device. The house is a made-up demo, and its signal comes from a simulated radio (see <a href="#-try-it-in-a-browser">Try it in a browser</a>).</sub>
+<sub>Every picture on this page is drawn by the project's own code: device screens by the desktop simulator, the one above by the WebAssembly build of the firmware's UI. They are not photos of a device. The house is a made-up demo, and its signal comes from a simulated radio (see <a href="#-try-it-in-a-browser">Try it in a browser</a>).</sub>
 
 ---
 
-**CYD WI-FI MAPPER** turns an ESP32 **"Cheap Yellow Display"** into a handheld Wi-Fi survey tool. You trace your floor plans once, place your router and mesh nodes on a wireframe model of the house, then walk from room to room tapping where you stand. At each spot the CYD listens to every access point it can hear, notes which mesh node it would join, and saves it all to the microSD card. Back on the screen, the readings become a **heat map painted onto the model**, floor by floor, in 2D or isometric 3D.
+Everyone has a room where the video call freezes. You've moved the router, bought a mesh kit, and stood on the landing holding your phone in the air, and the bars still don't tell you *why*. Is it the distance? The brick chimney? The floor above? Or is your phone clinging to the wrong node, three rooms from a better one?
 
-> **Status: v0.1, not yet run on a real CYD.** The firmware compiles for both CYD variants in CI, the core logic is unit-tested on the host, every screen is exercised in the simulator, and the setup page is tested end to end in Chrome. The hardware glue (touch reads, calibration, SD and display together, scan timing, memory headroom) has not met a device yet. See [First run on hardware](#-first-run-on-hardware).
+**CYD WI-FI MAPPER** answers by turning an ESP32 **"Cheap Yellow Display"**, a $15 touchscreen board, into a handheld Wi-Fi survey tool. You trace your floor plans once and place your router and mesh nodes on a wireframe model of the house. Then you walk from room to room, tapping where you stand. At every spot the CYD listens to every access point it can hear, notes which mesh node it would join, and saves the lot to a microSD card. Back on the screen the readings become a **heat map painted onto the model**, floor by floor, in 2D or isometric 3D.
 
-## 📡 The idea
+There's no app, no account, no cloud and no subscription. The board does the listening and the drawing; your files stay on the card. A phone or laptop is only needed once, to trace the plans.
 
-A phone app tells you how strong the Wi-Fi is *where you are standing*. It doesn't tell you what the signal looks like across the house, which node your devices end up on, or whether that basement corner is weak because of distance, a wall, or the floor above it.
+## 📡 The problem
 
-Survey tools that answer those questions exist, but they're laptop software built for offices. This is the home version: a $15 board, your own floor plans, and a walk around the house. The CYD does the listening and the drawing. A phone or laptop is only needed once, to trace the plans.
+A phone app tells you how strong the signal is *where you are standing*. It can't tell you what the signal looks like across the house, which node your devices end up on, or whether that basement corner is weak because of distance, a wall, or the floor above it.
+
+Professional survey tools answer those questions, but they're laptop software built for offices and priced for them. This is the home version: your own plans, your own walk, a device you can lose down the back of the sofa without a second thought.
 
 ## ✨ What it does
 
 | | |
 |---|---|
-| 🏠 **Floor plans in, model out** | Load an estate agent or survey plan image. Walls are found and traced automatically, then stacked by level: Basement, Ground, First and so on, worked out from the floor's name. |
-| 🧊 **Wireframe model** | Isometric by default, 2D plan with one tap. Drag to move the plan; *TURN* makes drag rotate the 3D view. *+* and *-* zoom in up to 12× on whatever is selected, for placing things precisely (in the browser build, pinch or the mouse wheel zooms where you point; the CYD's resistive screen senses one finger only). Other floors show as faint outlines above and below. |
-| 📍 **Place your kit** | Router, mesh nodes, switches, speakers, TVs, consoles. In *PLACE*, tap a spot (2D or 3D), pick what it is, then name it with the on-screen keyboard or just tap OK. Set the height in 3D by dragging a pole. |
+| 🏠 **Floor plans in, model out** | Load an estate agent or appraisal plan, as an image or a PDF. Walls are found and traced automatically, then stacked by level: Basement, Ground, First and so on, worked out from the floor's name. |
+| 🧊 **A wireframe house you can move around** | Isometric by default, flat 2D with one tap. Drag to move the plan; *TURN* makes drag rotate the 3D view. *+* and *−* zoom from 0.5× to 12× on whatever is selected, for placing things precisely. Other floors show as faint outlines above and below. |
+| 📍 **Place your kit with a tap** | Tap a spot, pick what it is (router, mesh node, switch, speaker, TV, console), and name it on the on-screen keyboard or just tap *OK*. Set the height in 3D by dragging a pole. |
 | 🔗 **Bind radios** | Stand next to a router or mesh node and pick it from a list of what the CYD can hear. The strongest entry is almost always the device in front of you. |
 | 📶 **Survey** | Tap where you're standing, optionally set how high you're holding it, then *SCAN HERE*. Three scans are averaged and up to 24 access points are saved per spot, so binding a node later still counts readings already taken. |
 | 🎨 **Heat maps** | Red through yellow to green, clipped to the inside of the floor's outline. Readings far from any measurement are drawn darker, because they're guesses. |
-| 🧩 **The mesh split** | *Link node* colours the floor by which mesh node the CYD joined at each spot. It works with any mesh: it records the access point it associated with, so no vendor API is needed. |
+| 🧩 **The mesh split** | *Link node* colours the floor by which mesh node the CYD joined at each spot. It works with any mesh, because it records the access point it associated with. No vendor API is needed. |
 | 🗂️ **Scan sets** | Each survey is its own project. Map the whole house once, and keep a separate "office router test" for trying a node in three different places. |
 | 💾 **Plain files on the card** | JSON for the plans, one line per measurement for the readings. Export to CSV from the setup page. Format in [`docs/DATA_FORMAT.md`](docs/DATA_FORMAT.md). |
 
@@ -48,26 +51,28 @@ Survey tools that answer those questions exist, but they're laptop software buil
 
 <table>
 <tr>
-<td width="33%"><img src="docs/images/screen-place-2d.png" alt="PLACE mode in 2D: the plan of a ground floor as cyan lines on a 1-metre grid, with placed objects shown as dots labelled Router 1, TV 1, Speaker 1 and Mesh node 1. The bottom bar reads PLACE, ADD, BIND, DEL, minus and plus."></td>
+<td width="33%"><img src="docs/images/screen-pick-kind.png" alt="A list titled Add here: what is it? with large buttons for Router, Mesh node, Switch, Speaker, TV and Console, and CANCEL, PREV and NEXT at the bottom."></td>
+<td width="33%"><img src="docs/images/screen-name.png" alt="The naming screen: a text box reading Console 1 above an on-screen keyboard with digits, letters, SHIFT, SPACE, CLEAR, and CANCEL and OK buttons at the bottom."></td>
 <td width="33%"><img src="docs/images/screen-place-height.png" alt="PLACE mode in isometric view: the same floor as a 3D wireframe with walls. A newly added Console 1 is selected and an amber pole with tick marks rises from its spot to set its height."></td>
-<td width="33%"><img src="docs/images/screen-bind.png" alt="The BIND list, titled Stand by Mesh node 1: strongest first. Rows show signal strength, channel, network name and the end of each radio's address, for example minus 66, channel 6, HomeNet."></td>
 </tr>
 <tr>
-<td><sub><b>1. Place.</b> In <i>PLACE</i>, tap the spot, choose what it is, then name it or tap <i>OK</i>.</sub></td>
-<td><sub><b>2. Set the height.</b> In ISO, drag the amber pole. Walls are assumed a standard height per floor.</sub></td>
-<td><sub><b>3. Bind.</b> Standing by a node, pick its radio. Strongest first.</sub></td>
+<td><sub><b>1. Tap, then pick.</b> In <i>PLACE</i>, tap an empty spot in 2D or 3D and say what's there.</sub></td>
+<td><sub><b>2. Name it,</b> or tap <i>OK</i> to keep the suggestion. <i>NAME</i> renames it later.</sub></td>
+<td><sub><b>3. Set the height.</b> In ISO, drag the amber pole. Walls are a standard height per floor.</sub></td>
 </tr>
 <tr>
+<td><img src="docs/images/screen-bind.png" alt="The BIND list, titled Stand by Mesh node 1: strongest first. Rows show signal strength, channel, network name and the end of each radio's address, for example minus 66, channel 6, HomeNet."></td>
 <td><img src="docs/images/screen-survey-2d.png" alt="SURVEY mode in 2D: dozens of small coloured dots across the floor mark where readings were taken, and a magenta crosshair marks the current position. The status line reads sample 26, best minus 57 via Mesh node."></td>
-<td><img src="docs/images/screen-survey-iso.png" alt="SURVEY mode in isometric view: the surveyed floor in 3D with every reading shown as a coloured dot on the floor."></td>
 <td><img src="docs/images/screen-view-iso.png" alt="VIEW mode in isometric view: the floor filled with an interpolated colour field, mostly green, with the survey spots as white dots and a colour scale from minus 48 to minus 92 at the right."></td>
 </tr>
 <tr>
-<td><sub><b>4. Survey.</b> Tap where you stand, then <i>SCAN HERE</i> and hold still for a few seconds.</sub></td>
-<td><sub><b>5. Keep walking.</b> Each spot is saved to the card the moment it's taken. <i>UNDO</i> takes the last one back.</sub></td>
+<td><sub><b>4. Bind.</b> Standing by a node, pick its radio. Strongest first.</sub></td>
+<td><sub><b>5. Survey.</b> Tap where you stand, then <i>SCAN HERE</i> and hold still for a few seconds. Each spot is saved the moment it's taken; <i>UNDO</i> takes the last one back.</sub></td>
 <td><sub><b>6. View.</b> The readings become a field across the floor.</sub></td>
 </tr>
 </table>
+
+New to this? The [survey guide](docs/SURVEY_GUIDE.md) covers how to walk, where to take readings, and how to read the result.
 
 ### Reading the results
 
@@ -119,7 +124,7 @@ The plans that come with a house sale are black-and-white line drawings, often a
 </tr>
 </table>
 
-PDFs work directly: the setup page renders the page you pick (this needs an internet connection the first time, so on the CYD's hotspot use a screenshot instead). Appraisal-software sketches, with thin walls, wide doors and garage doors, are recognised too, and floors named the American way ("First Floor" over a basement) land on the right level. Tracing finds straight horizontal and vertical walls. Angled or curved walls are added by hand with *Walls*, strays are removed with *Erase*, and a plain rectangle is one tap away for a single room. It can't read the printed dimensions, so the scale is always yours to set. So far it has been tested on generated plans ([`test/web/make_plans.py`](test/web/make_plans.py)), not yet on a collection of real survey plans.
+PDFs work directly: the setup page renders the page you pick (this needs an internet connection the first time, so on the CYD's hotspot use a screenshot instead). Appraisal-software sketches, with thin walls, wide doors and garage doors, are recognised too, and floors named the American way ("First Floor" over a basement) land on the right level. Tracing finds straight horizontal and vertical walls. Angled or curved walls are added by hand with *Walls*, strays are removed with *Erase*, and a plain rectangle is one tap away for a single room. It can't read the printed dimensions, so the scale is always yours to set.
 
 <details>
 <summary><b>The setup page</b></summary>
@@ -131,13 +136,15 @@ The CYD serves this page from its own hotspot, so nothing needs installing: on t
 
 ## 🌐 Try it in a browser
 
+No board yet? Build the browser version and play with the whole thing on your computer:
+
 ```bash
-pip install ziglang playwright        # compiler for the WebAssembly build
+pip install ziglang playwright        # ziglang compiles the WebAssembly build
 pio test -e native                    # also fetches ArduinoJson
 python tools/build_artifact.py        # -> dist/artifact.html
 ```
 
-`dist/artifact.html` is the whole app in one page: the setup page, plus an emulated CYD you tap and drag with the mouse. The emulator is not a lookalike. It is [`lib/core`](lib/core), the firmware's own UI and logic, compiled to WebAssembly and drawn on a canvas, so *PLACE*, *SURVEY* and *VIEW* behave exactly as they do on the device.
+`dist/artifact.html` is the whole app in one page: the setup page, plus an emulated CYD you tap and drag with the mouse, and pinch or scroll to zoom. The emulator is not a lookalike. It is [`lib/core`](lib/core), the firmware's own UI and logic, compiled to WebAssembly and drawn on a canvas, so *PLACE*, *SURVEY* and *VIEW* behave exactly as they do on the device.
 
 The one thing a browser can't do is scan Wi-Fi, so in the browser the radio is **simulated**: every router and mesh node you place transmits, and walls and floors weaken the signal. That makes it useful for learning the workflow and for rough "what if the node went here?" planning, but its heat maps are a model, not a measurement. Readings taken on a real CYD can be imported from the card and viewed in the same page.
 
@@ -148,15 +155,29 @@ The one thing a browser can't do is scan Wi-Fi, so in the browser the radio is *
 - **The mesh split is the CYD's view.** It joins your Wi-Fi from each spot and records the node it got. An ESP32 picks the strongest 2.4 GHz node; a phone may be steered somewhere else.
 - **The field between readings is an estimate.** It is interpolated from nearby measurements and doesn't know about walls. More spots, better map.
 - **Walls are a standard height per floor.** Not every room is, but it's close enough for this.
+- **One finger.** The CYD's resistive screen reads two fingers as one point, so pinch-to-zoom works only in the browser. On the board, zoom with *+* and *−*.
 
-## 📦 What you need
+## 🚀 Get started
 
-- A **Cheap Yellow Display**, *ESP32-2432S028R* (about $15). Both the original single micro-USB board (ILI9341 panel) and the two-USB variant (ST7789) have a build.
+You need:
+
+- A **Cheap Yellow Display**, *ESP32-2432S028R* (about $15). Both the original single micro-USB board (ILI9341 panel) and the two-USB variant (ST7789) have a build. Not sure which you have? See [hardware](docs/HARDWARE.md).
 - A **microSD card**, FAT32. Scan sets and readings live on it.
-- **[PlatformIO](https://platformio.org/)**, as the CLI or the VS Code extension.
 - A phone or laptop with a browser, once, to trace the floor plans.
 
-## 🚀 Build and flash
+### Option A: flash a release (no tools)
+
+Download the `.bin` for your board from the [Releases page](https://github.com/waywardtech/CYD-wifi-mapper/releases), then write it at offset `0x0` with [esptool](https://github.com/espressif/esptool) (`pip install esptool`):
+
+```bash
+esptool.py --chip esp32 --port COM3 write_flash 0x0 cyd-wifi-mapper-v0.1.2-cyd.bin
+```
+
+Use the `-cyd2usb.bin` file for the board with two USB ports, and your own port name (`/dev/ttyUSB0` on Linux, for example). If the upload won't start, hold **BOOT** while it connects.
+
+### Option B: build it yourself
+
+With [PlatformIO](https://platformio.org/) (CLI or the VS Code extension):
 
 ```bash
 git clone https://github.com/waywardtech/CYD-wifi-mapper.git
@@ -166,23 +187,31 @@ pio run -e cyd2usb -t upload      # two-USB variant (ST7789)
 pio device monitor
 ```
 
-On first boot the CYD asks for three calibration taps. To redo calibration later, hold a finger on the screen while powering on. If upload won't start, hold **BOOT** while it connects.
+### First boot
 
-The setup hotspot uses the network name `CYD-WiFiMap` and password `mapmywifi`. Anyone who joins it can read and change the scan sets on the card, so change `AP_PASS` in [`src/main.cpp`](src/main.cpp) if that matters to you. The hotspot is only on while the *HOTSPOT SETUP* screen is open.
+1. The splash appears. If the colours are inverted, or red and blue swapped, flash the other build.
+2. The CYD asks for **three calibration taps**: top-left, top-right, bottom-right. To redo it later, hold a finger on the screen while powering on.
+3. Choose *HOTSPOT SETUP*, join the `CYD-WiFiMap` network and open `http://192.168.4.1` to trace your plans.
+4. Put the SD card in, open the scan set, and start placing.
+
+The setup hotspot uses the password `mapmywifi`. Anyone who joins it can read and change the scan sets on the card, so change `AP_PASS` in [`src/main.cpp`](src/main.cpp) if that matters to you. It's only on while the *HOTSPOT SETUP* screen is open. See [SECURITY.md](SECURITY.md).
 
 Giving the CYD your home Wi-Fi name and password (on the setup page) is optional. It's what lets each reading record which mesh node it joined. Without it you still get signal strength from every access point.
 
-## 🔧 First run on hardware
+Something not working? [Troubleshooting](docs/TROUBLESHOOTING.md) covers touch, colours, the SD card and uploading.
 
-Things to check, in order, the first time this meets a real CYD:
+## 📚 Documentation
 
-1. The splash appears with the right colours. If they're inverted or red and blue are swapped, flash the other build.
-2. The calibration crosses respond, and afterwards buttons trigger where you tap.
-3. The serial log shows `SD ok`, a band height of 60, and comfortable free heap.
-4. *HOTSPOT SETUP* brings up the network, and the page loads. A scan set saved there appears in the CYD's list.
-5. *BIND* lists nearby networks, and *SCAN HERE* takes roughly five to ten seconds and saves a reading.
-
-Reports from a real device beat anything in the simulator. Please open an issue with what you saw.
+| | |
+|---|---|
+| [**Survey guide**](docs/SURVEY_GUIDE.md) | How to walk, where to take readings, how to read the map |
+| [**Hardware**](docs/HARDWARE.md) | Board variants, pins, what's confirmed, what the board can't do |
+| [**Troubleshooting**](docs/TROUBLESHOOTING.md) | Flashing, touch, SD card, hotspot, floor plan tracing |
+| [**Data format**](docs/DATA_FORMAT.md) | What's on the SD card, field by field |
+| [**Architecture**](docs/ARCHITECTURE.md) | How a 520 KB board runs this, and how it's tested |
+| [**Roadmap**](docs/ROADMAP.md) | What's done, next, and deliberately not planned |
+| [**Changelog**](CHANGELOG.md) | What changed in each version |
+| [**Contributing**](CONTRIBUTING.md) · [**Security**](SECURITY.md) · [**Conduct**](CODE_OF_CONDUCT.md) | How to help, how to report, how we behave |
 
 ## 🧩 How it works
 
@@ -203,8 +232,10 @@ A few details that matter on a board with 520 KB of RAM and no PSRAM:
 
 - **The screen is drawn in four 320×60 bands** through one 16-bit sprite, which keeps the frame buffer under 40 KB instead of 150 KB.
 - **Readings are append-only.** Each one is a single line added to `samples.jsonl` the moment it's taken, and *UNDO* appends a marker rather than rewriting the file. A power cut can at worst lose the reading being written.
-- **Scans are blocking, so the UI waits for the "Scanning…" overlay** to reach the screen before starting one.
+- **Scans and card reads are blocking, so the UI waits for the "Scanning…" or "Opening…" box** to reach the screen before starting.
 - **Plan tracing runs in the browser**, not on the CYD: thick strokes are walls, small blobs are text, door gaps are bridged, and whatever the outside can't flood into is the building.
+
+The full story is in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## 🧑‍💻 Develop
 
@@ -221,9 +252,7 @@ python tools/build_artifact.py && python test/web/test_emulator.py   # browser b
 python tools/readme_images.py              # regenerate the pictures on this page
 ```
 
-CI runs all of it on every push and uploads the firmware, the browser build and the screenshots. The browser tests need `pip install pillow playwright` and Chrome.
-
-## 🗂️ Repository layout
+CI runs all of it on every push and uploads the firmware, the browser build and the screenshots. Pushing a version tag (`v0.1.2`) builds a release with single-file firmware images for both boards. The browser tests need `pip install pillow playwright` and Chrome.
 
 ```
 lib/core/            portable C++: model + JSON + projection + heat field (wm_core), UI (wm_app), host fakes
@@ -235,18 +264,23 @@ sim/                 desktop simulator and screenshot renderer
 test/test_core/      host unit tests
 test/web/            browser tests and the generated plan sheets they trace
 tools/               web embedding, browser build, mock device, README pictures
-docs/DATA_FORMAT.md  what's on the SD card
-docs/images/         the pictures on this page
+docs/                guides, hardware notes, data format, architecture, roadmap, pictures
 ```
 
-## 🔭 Next
+## 🔭 What's next
 
-- Run it on real hardware and fix what that turns up
-- Move a placed object by dragging, and rename it on the device
+- Run it on more boards and fix what that turns up. [Hardware reports](https://github.com/waywardtech/CYD-wifi-mapper/issues/new?template=hardware_report.yml) welcome
+- Move a placed object by dragging
+- Compare two scan sets: before and after moving a node
 - Signal strength of client devices (speakers, TVs, consoles) by listening for their traffic
 - Interpolation that knows about walls
-- Compare two scan sets: before and after moving a node
 - Angled walls in auto-trace
+
+The whole list is in the [roadmap](docs/ROADMAP.md).
+
+## 🤝 Contributing
+
+The most useful thing you can do is run it on your CYD and say what happened. Bug fixes and ideas are welcome too: see [CONTRIBUTING.md](CONTRIBUTING.md), and please don't attach real floor plans to issues, since they carry addresses.
 
 ## 📜 License & credits
 

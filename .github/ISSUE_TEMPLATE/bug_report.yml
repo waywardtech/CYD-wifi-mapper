@@ -1,0 +1,45 @@
+name: Bug report
+description: Something behaves differently from what the README or docs say.
+labels: [bug]
+body:
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      options:
+        - On a CYD
+        - Setup page (web/index.html)
+        - Browser build (artifact.html)
+        - Simulator or tests
+        - Build / flashing
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Open a scan set\n2. ..."
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Firmware or commit
+      placeholder: "0.1.2, or a commit hash"
+  - type: input
+    id: board
+    attributes:
+      label: Board and browser (if relevant)
+      placeholder: "CYD with ST7789, Chrome 130"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Serial output, console errors or a screenshot. Please don't attach a real floor plan.
+      render: text

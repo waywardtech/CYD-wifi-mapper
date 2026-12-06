@@ -1,0 +1,49 @@
+name: Hardware report
+description: "I ran it on a real CYD: what worked and what didn't. These are the most useful reports."
+labels: [hardware]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Reports from a real device beat anything the simulator shows. Working reports help too:
+        they tell us which boards are confirmed.
+  - type: dropdown
+    id: variant
+    attributes:
+      label: Board
+      options:
+        - ESP32-2432S028R, one micro-USB port (ILI9341)
+        - ESP32-2432S028R, micro-USB and USB-C (ST7789)
+        - Something else (describe below)
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware version
+      description: Shown on the splash screen and in the serial log.
+      placeholder: "0.1.2"
+    validations:
+      required: true
+  - type: input
+    id: seller
+    attributes:
+      label: Where it was bought (optional)
+      description: Clones differ. A seller or listing name helps.
+  - type: checkboxes
+    id: worked
+    attributes:
+      label: What worked
+      options:
+        - label: Colours are right on the splash screen
+        - label: Calibration crosses respond and taps land where I press
+        - label: SD card is detected and a scan set is listed
+        - label: Hotspot setup page loads
+        - label: BIND lists nearby networks
+        - label: SCAN HERE saves a reading
+  - type: textarea
+    id: notes
+    attributes:
+      label: What didn't, or anything odd
+      description: Include how long a scan took and any serial output (`pio device monitor`).
+      render: text

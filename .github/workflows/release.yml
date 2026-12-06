@@ -1,0 +1,63 @@
+name: Release
+
+# Push a tag like v0.1.2 and this builds both CYD variants, merges each into a single image
+# that flashes at offset 0x0 (no PlatformIO needed), and attaches them to a GitHub release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('platformio.ini') }}
+      - name: Install tools
+        run: pip install platformio ziglang
+      - name: Check the tag matches the firmware version
+        run: |
+          fw=$(grep -oP '#define FW_VERSION "\K[^"]+' src/main.cpp)
+          if [ "v$fw" != "${GITHUB_REF_NAME}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match FW_VERSION $fw in src/main.cpp" >&2
+            exit 1
+          fi
+      - name: Unit tests
+        run: pio test -e native
+      - name: Build firmware for both CYD variants
+        run: pio run -e cyd -e cyd2usb
+      - name: Browser build
+        run: python tools/build_artifact.py
+      - name: Merge into single flashable images
+        run: |
+          ESPTOOL=~/.platformio/packages/tool-esptoolpy/esptool.py
+          BOOT_APP0=~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin
+          mkdir -p release
+          for env in cyd cyd2usb; do
+            B=.pio/build/$env
+            python "$ESPTOOL" --chip esp32 merge_bin \
+              -o "release/cyd-wifi-mapper-${GITHUB_REF_NAME}-${env}.bin" \
+              --flash_mode dio --flash_freq 40m --flash_size 4MB \
+              0x1000 $B/bootloader.bin 0x8000 $B/partitions.bin \
+              0xe000 "$BOOT_APP0" 0x10000 $B/firmware.bin
+          done
+          cp dist/artifact.html "release/cyd-wifi-mapper-${GITHUB_REF_NAME}-browser.html"
+          (cd release && sha256sum * > SHA256SUMS.txt)
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" release/* \
+            --title "CYD Wi-Fi Mapper ${GITHUB_REF_NAME}" \
+            --notes-file <(awk -v v="${GITHUB_REF_NAME#v}" '
+              index($0, "## [" v "]") == 1 {on=1; next}
+              index($0, "## [") == 1 {on=0}
+              on' CHANGELOG.md)

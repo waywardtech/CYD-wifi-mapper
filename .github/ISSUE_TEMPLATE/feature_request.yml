@@ -1,0 +1,22 @@
+name: Feature request
+description: An idea for something the mapper should do.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Have a look at [docs/ROADMAP.md](https://github.com/waywardtech/CYD-wifi-mapper/blob/main/docs/ROADMAP.md) first; it may already be planned.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the situation, not the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like it to do?
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What do you do today instead?
