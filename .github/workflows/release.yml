@@ -55,7 +55,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" release/* \
+          flags=(--verify-tag)
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            flags+=(--prerelease --latest=false)
+          fi
+          gh release create "${flags[@]}" "${GITHUB_REF_NAME}" release/* \
             --title "CYD Wi-Fi Mapper ${GITHUB_REF_NAME}" \
             --notes-file <(awk -v v="${GITHUB_REF_NAME#v}" '
               index($0, "## [" v "]") == 1 {on=1; next}
