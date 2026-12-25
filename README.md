@@ -7,7 +7,7 @@
 ### Your phone shows you the Wi-Fi where you're standing. This shows you the whole house.
 
 [![CI](https://github.com/waywardtech/CYD-wifi-mapper/actions/workflows/ci.yml/badge.svg)](https://github.com/waywardtech/CYD-wifi-mapper/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-0.1.2-informational)
+![Version](https://img.shields.io/badge/version-1.0.0--alpha.1-informational)
 ![Status](https://img.shields.io/badge/status-runs%20on%20real%20hardware-brightgreen)
 ![Hardware](https://img.shields.io/badge/hardware-ESP32--2432S028R-F2C230)
 ![Cost](https://img.shields.io/badge/board-~%2415-blue)
@@ -170,7 +170,7 @@ You need:
 Download the `.bin` for your board from the [Releases page](https://github.com/waywardtech/CYD-wifi-mapper/releases), then write it at offset `0x0` with [esptool](https://github.com/espressif/esptool) (`pip install esptool`):
 
 ```bash
-esptool.py --chip esp32 --port COM3 write_flash 0x0 cyd-wifi-mapper-v0.1.2-cyd.bin
+esptool.py --chip esp32 --port COM3 write_flash 0x0 cyd-wifi-mapper-v1.0.0-alpha.1-cyd.bin
 ```
 
 Use the `-cyd2usb.bin` file for the board with two USB ports, and your own port name (`/dev/ttyUSB0` on Linux, for example). If the upload won't start, hold **BOOT** while it connects.
@@ -252,7 +252,7 @@ python tools/build_artifact.py && python test/web/test_emulator.py   # browser b
 python tools/readme_images.py              # regenerate the pictures on this page
 ```
 
-CI runs all of it on every push and uploads the firmware, the browser build and the screenshots. Pushing a version tag (`v0.1.2`) builds a release with single-file firmware images for both boards. The browser tests need `pip install pillow playwright` and Chrome.
+CI runs all of it on every push and uploads the firmware, the browser build and the screenshots. Pushing a version tag (`v1.0.0-alpha.1`) builds a release with single-file firmware images for both boards. The browser tests need `pip install pillow playwright` and Chrome.
 
 ```
 lib/core/            portable C++: model + JSON + projection + heat field (wm_core), UI (wm_app), host fakes
