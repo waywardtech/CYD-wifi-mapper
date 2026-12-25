@@ -6,9 +6,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [1.0.0-beta.1] - 2026-12-25
+## [1.0.0-alpha.1] - 2026-12-25
 
-This beta carries forward the survey and editing tools used on hardware in
+This alpha carries forward the survey and editing tools used on hardware in
 0.1.2. The version display and release packaging have changed. The new
 images still need a physical check on each board variant.
 
@@ -67,8 +67,8 @@ Initial release.
 - Append-only `samples.jsonl` and `project.json` on the card ([format](docs/DATA_FORMAT.md)).
 - Desktop simulator, WebAssembly build of the device UI, unit tests and CI.
 
-[Unreleased]: https://github.com/waywardtech/CYD-wifi-mapper/compare/v1.0.0-beta.1...HEAD
-[1.0.0-beta.1]: https://github.com/waywardtech/CYD-wifi-mapper/compare/v0.1.2...v1.0.0-beta.1
+[Unreleased]: https://github.com/waywardtech/CYD-wifi-mapper/compare/v1.0.0-alpha.1...HEAD
+[1.0.0-alpha.1]: https://github.com/waywardtech/CYD-wifi-mapper/compare/v0.1.2...v1.0.0-alpha.1
 [0.1.2]: https://github.com/waywardtech/CYD-wifi-mapper/commit/1e74f38
 [0.1.1]: https://github.com/waywardtech/CYD-wifi-mapper/commit/d5f1498
 [0.1.0]: https://github.com/waywardtech/CYD-wifi-mapper/commit/d406ec9
