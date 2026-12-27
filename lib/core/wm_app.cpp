@@ -84,8 +84,10 @@ bool App::openProject(const std::string& s) {
   return true;
 }
 
-void App::saveProject() {
-  if (!P.writeFile(path("project.json"), projectToJson(proj))) say("SAVE FAILED - check SD");
+bool App::saveProject() {
+  if (P.writeFile(path("project.json"), projectToJson(proj))) return true;
+  say("SAVE FAILED - check SD");
+  return false;
 }
 
 const Floor* App::curFloor() const {
@@ -337,8 +339,12 @@ void App::press(int id) {
       if (screen == S_NAME && nameObj >= 0 && nameObj < (int)proj.objects.size()) {
         while (!nameText.empty() && nameText.back() == ' ') nameText.pop_back();
         if (!nameText.empty() && nameText != proj.objects[nameObj].name) {
+          std::string previous = proj.objects[nameObj].name;
           proj.objects[nameObj].name = nameText;
-          saveProject();
+          if (!saveProject()) {
+            proj.objects[nameObj].name = previous;
+            break;  // Keep the editor open for retry.
+          }
         }
         say(proj.objects[nameObj].name + (iso ? " - drag pole = height" : " - ISO sets height"));
       }
@@ -440,9 +446,10 @@ void App::press(int id) {
     case B_UNDO:
       if (proj.samples.empty()) {
         say("Nothing to undo");
+      } else if (!P.appendLine(path("samples.jsonl"), UNDO_LINE)) {
+        say("SD WRITE FAILED");
       } else {
         proj.samples.pop_back();
-        P.appendLine(path("samples.jsonl"), UNDO_LINE);
         heatDirty = true;
         say(fmt("Removed. %d samples", (int)proj.samples.size()));
       }
@@ -486,9 +493,8 @@ void App::listPick(int idx) {
     if (!o.bssids.empty()) {
       if (idx == 0) {
         o.bssids.clear();
-        saveProject();
         heatDirty = true;
-        say("Bindings cleared");
+        if (saveProject()) say("Bindings cleared");
         return;
       }
       idx--;
@@ -496,9 +502,8 @@ void App::listPick(int idx) {
     if (idx < (int)scanList.size()) {
       const Mac& m = scanList[idx].mac;
       if (std::find(o.bssids.begin(), o.bssids.end(), m) == o.bssids.end()) o.bssids.push_back(m);
-      saveProject();
       heatDirty = true;
-      say(o.name + " = " + macToStr(m).substr(9));
+      if (saveProject()) say(o.name + " = " + macToStr(m).substr(9));
     }
   }
 }
@@ -549,7 +554,11 @@ void App::doScan() {
     s.aps.push_back({res[i].mac, res[i].rssi, res[i].ch});
     ssids.push_back(res[i].ssid);
   }
-  bool ok = P.appendLine(path("samples.jsonl"), sampleToLine(s, &ssids));
+  // Undo replays against the persisted log. Never count an unlogged scan.
+  if (!P.appendLine(path("samples.jsonl"), sampleToLine(s, &ssids))) {
+    say("SD WRITE FAILED");
+    return;
+  }
   if (s.aps.size() > 12) s.aps.resize(12);
   proj.samples.push_back(s);
   heatDirty = true;
@@ -558,7 +567,7 @@ void App::doScan() {
   int lo = linkedObject(proj, s);
   std::string msg = fmt("#%d best %d", (int)proj.samples.size(), (int)v);
   if (lo >= 0) msg += " via " + trunc(proj.objects[lo].name, 10);
-  say(ok ? msg : "SD WRITE FAILED");
+  say(msg);
 }
 
 // ------------------------------------------------------------------ touch

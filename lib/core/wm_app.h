@@ -84,7 +84,7 @@ struct App {
 
   // --- operations ---
   bool openProject(const std::string& s);
-  void saveProject();
+  bool saveProject();
   const Floor* curFloor() const;
   void updateView();
   void say(const std::string& msg);

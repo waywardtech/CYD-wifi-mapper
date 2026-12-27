@@ -174,6 +174,48 @@ static void tap(App& a, HostPlatform& hp, int x, int y) {
   a.tick();
 }
 
+static void test_failed_writes() {
+  struct Storage : HostPlatform {
+    bool fail = false;
+    bool appendLine(const std::string& p, const std::string& line) override {
+      return !fail && HostPlatform::appendLine(p, line);
+    }
+    bool writeFile(const std::string& p, const std::string& data) override {
+      return !fail && HostPlatform::writeFile(p, data);
+    }
+  } hp;
+  hp.files["/wifimap/test-house/project.json"] = DEMO;
+  hp.scanFn = [](std::vector<ScanEntry>&, bool&, Mac&, int8_t&) { return true; };
+  App app(hp);
+  TEST_ASSERT_TRUE(app.openProject("test-house"));
+  app.pendingScan = 1;
+  app.doScan();
+  TEST_ASSERT_EQUAL(1, (int)app.proj.samples.size());
+  hp.fail = true;
+  app.pendingScan = 1;
+  app.doScan();
+  TEST_ASSERT_EQUAL(1, (int)app.proj.samples.size());
+  TEST_ASSERT_EQUAL_STRING("SD WRITE FAILED", app.toast.c_str());
+  app.press(B_UNDO);
+  TEST_ASSERT_EQUAL(1, (int)app.proj.samples.size());
+  TEST_ASSERT_EQUAL_STRING("SD WRITE FAILED", app.toast.c_str());
+  app.screen = S_NAME;
+  app.nameObj = 0;
+  app.nameText = "Changed";
+  app.press(B_OK);
+  TEST_ASSERT_EQUAL_STRING("SAVE FAILED - check SD", app.toast.c_str());
+  TEST_ASSERT_EQUAL(S_NAME, app.screen);
+  TEST_ASSERT_EQUAL_STRING("Router 1", app.proj.objects[0].name.c_str());
+  hp.fail = false;
+  app.press(B_OK);
+  TEST_ASSERT_TRUE(app.openProject("test-house"));
+  TEST_ASSERT_EQUAL(1, (int)app.proj.samples.size());
+  TEST_ASSERT_EQUAL_STRING("Changed", app.proj.objects[0].name.c_str());
+  app.press(B_UNDO);
+  TEST_ASSERT_TRUE(app.openProject("test-house"));
+  TEST_ASSERT_TRUE(app.proj.samples.empty());
+}
+
 static void test_app_flow() {
   HostPlatform hp;
   hp.files["/wifimap/test-house/project.json"] = DEMO;
@@ -312,6 +354,7 @@ int main(int, char**) {
   RUN_TEST(test_point_in_poly);
   RUN_TEST(test_sources);
   RUN_TEST(test_heat);
+  RUN_TEST(test_failed_writes);
   RUN_TEST(test_app_flow);
   return UNITY_END();
 }
